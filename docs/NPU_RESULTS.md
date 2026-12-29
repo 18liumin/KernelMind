@@ -93,8 +93,8 @@ ReduceSum 8×512 七批主机同步计时中位数为单核 106.0983 µs、四�
 
 表中为 910B4、CANN 8.5.0、8 行 FP32 下相对项目单核基线的主机同步耗时配对比中位数。Add 前三个宽度各胜四轮，达到门槛。五个算子的结论均不代表与厂商库或端到端服务的对比。
 
-## e675ffd · KDA 精简执行协议（待核对提交摘要）
+## e675ffd · KDA 精简执行协议（功能验收通过）
 
-[设备端报告](https://github.com/18liumin/KernelMind/issues/7#issuecomment-8188398353)记录 Python 3.11 使用 0fdb470 精简协议在 910B4 上执行 Add。直接提交通过。桥接正例、Sub 负例、再次正例退出码依次为 0、1、0，负例在 verify 被拒绝，下一次同卡租约成功。主线在独立工作区复跑四项本地协议测试通过，[待补四次 source_sha256](https://github.com/18liumin/KernelMind/issues/7#issuecomment-8189663314)。
+[设备端报告](https://github.com/18liumin/KernelMind/issues/7#issuecomment-8188398353)记录 Python 3.11 使用 0fdb470 精简协议在 910B4 上执行 Add。直接提交通过。桥接正例、Sub 负例、再次正例退出码依次为 0、1、0，负例在 verify 被拒绝，下一次同卡租约成功。主线在独立工作区复跑四项本地协议测试通过，[四次提交摘要](https://github.com/18liumin/KernelMind/issues/7#issuecomment-8189750841)与主线复算一致，三次正例匹配仓库 Add，负例匹配仅将 Add 改为 Sub 的副本，四次均为 ascend 后端。
 
 示例为双核，生成基线为单核。直接提交未确认加速，桥接两次确认加速，本次不推断性能差异与桥接有关。未覆盖完整 KDA 工作区或模型生成源码。
