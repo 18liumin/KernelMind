@@ -81,3 +81,14 @@ ReduceSum 8×512 七批主机同步计时中位数为单核 106.0983 µs、四�
 [设备端配对数据](https://github.com/18liumin/KernelMind/issues/5#issuecomment-8187486655)来自 910B4、CANN 8.5.0，命令为 `kernelmind run softmax --backend ascend --jobs 1 --budget 6 --repeats 30 --confirm`。设备端报告六个候选各八个用例均通过，最大绝对误差不超过 4.1e-8。基线 1 与挑战者 4 分别加载自身构建库，调度由单核 stride/kahan 改为四核 range/plain，均未跳过 y 搬运。
 
 主线对 20 组主机同步耗时复算，全部按顺序交替，每宽均为 5 胜。8 行 FP32、宽度 64、128、256、512 的配对比中位数分别为 1.8593、2.3279、2.9705、3.4596。对照对象是项目单核基线。主线未独立复跑设备。
+
+## 2b81674 · Add 与 SiLU 四宽度交错复测
+
+[Add](https://github.com/18liumin/KernelMind/issues/6#issuecomment-8187910016) 和 [SiLU](https://github.com/18liumin/KernelMind/issues/6#issuecomment-8187910774) 串行执行，命令为 `kernelmind run <add或silu> --backend ascend --jobs 1 --budget 6 --repeats 30 --confirm`。设备端报告每个算子的六个候选均通过八个用例，最大绝对误差分别为 3.8e-6 和 1.1e-6，基线与挑战者各自加载对应库。主线使用报告的搜索中位数复现了候选顺序，独立复算 40 组交错配对，未独立复跑设备。
+
+|算子|入选调度|64|128|256|512|胜场|
+|---|---|---:|---:|---:|---:|---:|
+|Add|四核 stride，保留 y|1.1470|1.1332|1.1723|1.1506|17/20|
+|SiLU|四核 stride，省略 y|1.1725|1.2854|1.1416|1.2144|20/20|
+
+表中为 910B4、CANN 8.5.0、8 行 FP32 下相对项目单核基线的主机同步耗时配对比中位数。Add 前三个宽度各胜四轮，达到门槛。五个算子的结论均不代表与厂商库或端到端服务的对比。

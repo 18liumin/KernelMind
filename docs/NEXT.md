@@ -30,7 +30,7 @@ python -m unittest discover -s tests -v
 
 ### A · 源码提案
 
-当前入口为 [propose](../src/kernelmind/workflows/propose.py)，回归用例在 [test_propose.py](../tests/test_propose.py)。下一项为 B。ReduceSum、RMSNorm、Softmax 配对复算已完成，下一项为 [Add 与 SiLU 真机复测](https://github.com/18liumin/KernelMind/issues/6)。
+当前入口为 [propose](../src/kernelmind/workflows/propose.py)，回归用例在 [test_propose.py](../tests/test_propose.py)。下一项为 B。五个算子配对复算已完成，下一项为 [KDA 执行接口真机验收](https://github.com/18liumin/KernelMind/issues/7)。
 
 从 [调度循环](../src/kernelmind/workflows/loop.py) 的 choose 和 evaluate 入手，保持调度模式默认行为。建议新增独立的源码提案接口，先用离线样例实现，再接模型。第一批测试只写文件，不加载、编译或运行模型输出。
 
