@@ -39,3 +39,25 @@ print(y.sum(axis=1))
 ```
 
 generate 只做轻量验证。最终验收用 run 或 submit。多文件工程、变长序列和有状态多输出需要新增协议，不能直接套用当前示例。
+
+## 生成待审阅源码
+
+`propose` 仅保存提案。默认使用本地双核模板，可在无 KDA、无 NPU、无模型账号的环境运行。每个任务使用单独的输出目录。
+
+```bash
+python -m kernelmind propose add runs/proposals-add
+python -m kernelmind propose add runs/proposals-add
+```
+
+两次相同的提案返回同一目录。查看 000001/kernel.cpp 与 000001/proposal.json。元数据记录任务契约、基线与父候选摘要、生成方式和候选编号。不要原地修改已保存的候选。重复返回时保留首次记录，写入中断后可重试同一条命令。
+
+回放已有生成结果时，用 --response 指定 UTF-8 JSON 文件，唯一允许的键为 kernel.cpp，值为完整源码字符串。文件上限为 512 KiB。以下示例把已审阅的 Add 样例封装为响应。
+
+```bash
+python -c 'import json,pathlib; print(json.dumps({"kernel.cpp":pathlib.Path("examples/source-add/kernel.cpp").read_text()}))' > runs/add-response.json
+python -m kernelmind propose add runs/proposals-add --response runs/add-response.json
+```
+
+显式加 --codex 会将公开契约、基线和父候选源码发送给已配置的 Codex CLI，可能产生费用。只传入获准共享的源码。可加 --parent 指定上一版 kernel.cpp，并用 --feedback 传入 build、verify、stress 或 benchmark 阶段名。不会自动传递判分日志或隐藏输入。
+
+输出状态 unreviewed 只表示已保存。格式检查不能证明源码正确或安全。当前 submit 以宿主权限运行，禁止将未审阅的提案直接串联到 submit。隔离执行与自动修复见[后续开发手册](NEXT.md)。
