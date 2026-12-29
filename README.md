@@ -50,4 +50,4 @@ kernelmind run softmax --budget 4 --confirm
 |[tests/](tests/)|单元、集成和错误实现回归测试|
 |[tools/](tools/)|NPU 冒烟测试|
 
-[文档导航](docs/README.md) · [实验协议](docs/DESIGN.md) · [验证记录](docs/VALIDATION.md) · [Agent 接手说明](AGENTS.md)
+[下一阶段开发手册](docs/NEXT.md) · [文档导航](docs/README.md) · [实验协议](docs/DESIGN.md) · [验证记录](docs/VALIDATION.md) · [Agent 接手说明](AGENTS.md)

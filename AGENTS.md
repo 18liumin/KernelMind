@@ -1,5 +1,7 @@
 # KernelMind 开发与交接
 
+继续开发请先看 [下一阶段开发手册](docs/NEXT.md)，按任务表核对已完成项。
+
 先读 README.md 和 docs/README.md，设备工作另读 docs/NPU_HANDOFF.md 、docs/BRIDGE.md 与 docs/UPSTREAM.md。此仓库独立实现，不是 NVIDIA KDA 的源码分支。不能把 CPU 模拟和历史看板当作 NPU 证据。
 
 - 开发安装使用 python -m pip install -e .，测试用 python -m unittest discover -s tests -v。执行 kernelmind check 复测基线。通过 kernelmind --help 查看入口。
