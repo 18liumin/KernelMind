@@ -53,3 +53,9 @@
 - 七批复测的原始 samples 未在本记录中展开，详见 search/replay 实验目录的 state.json 与 index.html。
 - 计时为宿主机同步墙钟，正式优化需用平台事件/profiler 对照（与手册一致）。
 - tools/ascendc.patch 针对 KDA 上游语言注册，与本次构建修复无关。
+
+## 7bae52d 设备端复测反馈（待补证）
+
+[设备端报告](https://github.com/18liumin/KernelMind/issues/1#issuecomment-8185124887)称五算子各四个宽度、四核 ReduceSum 和 seed 123 回放通过，冒烟脚本退出码为 0。报告确认主机同步计时以 µs/launch 记录。尚未取得完整 timing.json，最优方案只列出六个样本，回放只列一个。搜索显式用 10 次重复，回放默认 30 次，分别核验。暂不发布加速结论。
+
+[补证请求](https://github.com/18liumin/KernelMind/issues/1#issuecomment-8185245712)还涉及测试发现数量与跳过原因，以及取消 KM_ASCENDC_CMAKE 覆盖后的自动发现。设备事件计时仍待验证。
