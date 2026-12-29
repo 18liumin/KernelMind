@@ -1,0 +1,65 @@
+{
+  "task": "silu",
+  "backend": "cpu",
+  "agent": "replay",
+  "seed": 828,
+  "attempts": [
+    {
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 8.740710679688846e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 9.761656425411047e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.1335124927569495e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 1.1481522754763773e-06,
+          "failures": 0
+        }
+      ],
+      "stage": "passed",
+      "plan": [
+        [
+          "neg",
+          "x"
+        ],
+        [
+          "exp",
+          0
+        ],
+        [
+          "plus1",
+          1
+        ],
+        [
+          "div",
+          "x",
+          2
+        ]
+      ]
+    }
+  ],
+  "passed": true
+}

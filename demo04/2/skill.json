@@ -1,0 +1,462 @@
+{
+  "task": "rmsnorm",
+  "plan": [
+    [
+      "mul",
+      "x",
+      "x"
+    ],
+    [
+      "mean",
+      0
+    ],
+    [
+      "eps",
+      1
+    ],
+    [
+      "sqrt",
+      2
+    ],
+    [
+      "div",
+      "x",
+      3
+    ]
+  ],
+  "seed": 1042,
+  "backend": "cpu",
+  "env": {
+    "code": "019d7b288f86594b0b0aaba9bf4a6a983672c5dd3f4d6b690958ea82ad632bbd",
+    "machine": "x86_64",
+    "system": "macOS-10.16-x86_64-i386-64bit",
+    "compiler": "c++",
+    "numpy": "1.21.2",
+    "soc": null,
+    "device": null,
+    "cmake": null,
+    "cann": null
+  },
+  "repeats": 30,
+  "rule": {
+    "kind": "speed",
+    "field": "blocks",
+    "control": {
+      "blocks": 4,
+      "layout": "stride",
+      "reduction": "kahan",
+      "skip_y": false
+    },
+    "candidate": {
+      "blocks": 1,
+      "layout": "stride",
+      "reduction": "kahan",
+      "skip_y": false
+    },
+    "evidence": [
+      6,
+      1
+    ],
+    "source": "reducesum",
+    "backend": "cpu",
+    "source_hash": "ebf92db031c9906bd6ce9a88786c4fa83ca1f4b68fbd0e55686550ee50fb574d"
+  },
+  "target": "rmsnorm",
+  "trials": [
+    {
+      "id": 1,
+      "schedule": {
+        "blocks": 4,
+        "layout": "stride",
+        "reduction": "kahan",
+        "skip_y": false
+      },
+      "action": "control",
+      "parents": [],
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 1.5335571434960116e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 1.6049324180755775e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.2536379445649004e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 1.742664728077159e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 6.901758764499277e-08,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 1.841109433797783e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 1.8360524300931047e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 2.2505929564431426e-07,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        21.325633333,
+        21.362566667,
+        21.359466667,
+        27.280466667,
+        26.1768,
+        29.059466667,
+        21.4311
+      ],
+      "us": 21.4311
+    },
+    {
+      "id": 2,
+      "schedule": {
+        "blocks": 1,
+        "layout": "stride",
+        "reduction": "kahan",
+        "skip_y": false
+      },
+      "action": "candidate",
+      "parents": [],
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 1.5335571434960116e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 1.6049324180755775e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.2536379445649004e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 1.742664728077159e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 6.901758764499277e-08,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 1.841109433797783e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 1.8360524300931047e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 2.2505929564431426e-07,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        21.573666667,
+        21.692833333,
+        21.814566667,
+        22.6682,
+        21.7856,
+        21.804866667,
+        21.857333333
+      ],
+      "us": 21.804866667
+    }
+  ],
+  "widths": {
+    "64": {
+      "baseline": 1,
+      "challenger": 2,
+      "pairs": [
+        {
+          "order": [
+            1,
+            2
+          ],
+          "baseline_us": 3.001,
+          "winner_us": 2.7675,
+          "ratio": 1.0843721770551038
+        },
+        {
+          "order": [
+            2,
+            1
+          ],
+          "baseline_us": 2.715866667,
+          "winner_us": 2.683666667,
+          "ratio": 1.011998509500435
+        },
+        {
+          "order": [
+            1,
+            2
+          ],
+          "baseline_us": 2.685033333,
+          "winner_us": 2.894933333,
+          "ratio": 0.9274940125192858
+        },
+        {
+          "order": [
+            2,
+            1
+          ],
+          "baseline_us": 2.915,
+          "winner_us": 2.9887,
+          "ratio": 0.9753404490246596
+        },
+        {
+          "order": [
+            1,
+            2
+          ],
+          "baseline_us": 2.693066667,
+          "winner_us": 2.9458,
+          "ratio": 0.9142055356779143
+        }
+      ],
+      "median_ratio": 0.9753404490246596,
+      "wins": 2,
+      "accepted": false
+    },
+    "128": {
+      "baseline": 1,
+      "challenger": 2,
+      "pairs": [
+        {
+          "order": [
+            1,
+            2
+          ],
+          "baseline_us": 5.3478,
+          "winner_us": 5.3281,
+          "ratio": 1.0036973780522138
+        },
+        {
+          "order": [
+            2,
+            1
+          ],
+          "baseline_us": 5.329333333,
+          "winner_us": 5.4653,
+          "ratio": 0.9751218291768065
+        },
+        {
+          "order": [
+            1,
+            2
+          ],
+          "baseline_us": 5.6775,
+          "winner_us": 5.324533333,
+          "ratio": 1.0662906296054924
+        },
+        {
+          "order": [
+            2,
+            1
+          ],
+          "baseline_us": 5.340366667,
+          "winner_us": 5.3893,
+          "ratio": 0.9909202803703634
+        },
+        {
+          "order": [
+            1,
+            2
+          ],
+          "baseline_us": 5.330866667,
+          "winner_us": 5.9407,
+          "ratio": 0.8973465529314727
+        }
+      ],
+      "median_ratio": 0.9909202803703634,
+      "wins": 2,
+      "accepted": false
+    },
+    "256": {
+      "baseline": 1,
+      "challenger": 2,
+      "pairs": [
+        {
+          "order": [
+            1,
+            2
+          ],
+          "baseline_us": 11.660666667,
+          "winner_us": 11.017033333,
+          "ratio": 1.0584216562250097
+        },
+        {
+          "order": [
+            2,
+            1
+          ],
+          "baseline_us": 10.769833333,
+          "winner_us": 10.677633333,
+          "ratio": 1.008634872272215
+        },
+        {
+          "order": [
+            1,
+            2
+          ],
+          "baseline_us": 11.448433333,
+          "winner_us": 10.742633333,
+          "ratio": 1.0657008368545795
+        },
+        {
+          "order": [
+            2,
+            1
+          ],
+          "baseline_us": 11.360533333,
+          "winner_us": 13.007533333,
+          "ratio": 0.8733810663531744
+        },
+        {
+          "order": [
+            1,
+            2
+          ],
+          "baseline_us": 11.213033333,
+          "winner_us": 10.766466667,
+          "ratio": 1.041477550603371
+        }
+      ],
+      "median_ratio": 1.041477550603371,
+      "wins": 4,
+      "accepted": true
+    },
+    "512": {
+      "baseline": 1,
+      "challenger": 2,
+      "pairs": [
+        {
+          "order": [
+            1,
+            2
+          ],
+          "baseline_us": 21.700233333,
+          "winner_us": 21.626266667,
+          "ratio": 1.0034202235244267
+        },
+        {
+          "order": [
+            2,
+            1
+          ],
+          "baseline_us": 21.617566667,
+          "winner_us": 21.3533,
+          "ratio": 1.0123759169308724
+        },
+        {
+          "order": [
+            1,
+            2
+          ],
+          "baseline_us": 21.506666667,
+          "winner_us": 21.700066667,
+          "ratio": 0.9910875849845148
+        },
+        {
+          "order": [
+            2,
+            1
+          ],
+          "baseline_us": 21.7051,
+          "winner_us": 22.4704,
+          "ratio": 0.9659418612930789
+        },
+        {
+          "order": [
+            1,
+            2
+          ],
+          "baseline_us": 21.908066667,
+          "winner_us": 21.8221,
+          "ratio": 1.003939431447936
+        }
+      ],
+      "median_ratio": 1.0034202235244267,
+      "wins": 3,
+      "accepted": false
+    }
+  },
+  "status": "rejected"
+}

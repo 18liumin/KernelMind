@@ -1,0 +1,98 @@
+{
+  "action": "advisor",
+  "schedule": {
+    "blocks": 8,
+    "layout": "range",
+    "reduction": "plain",
+    "skip_y": true
+  },
+  "parents": [
+    2
+  ],
+  "decision": {
+    "evidence": {
+      "numerical_failures": [],
+      "passed": 2,
+      "measured": 2,
+      "signal": "timing_only",
+      "leader": 2,
+      "median_us": 18.8964,
+      "mad_pct": 0.045158511674176206
+    },
+    "parent": 2,
+    "choices": [
+      {
+        "blocks": 8,
+        "layout": "range",
+        "reduction": "plain",
+        "skip_y": true
+      },
+      {
+        "blocks": 8,
+        "layout": "stride",
+        "reduction": "kahan",
+        "skip_y": true
+      },
+      {
+        "blocks": 4,
+        "layout": "range",
+        "reduction": "kahan",
+        "skip_y": true
+      },
+      {
+        "blocks": 2,
+        "layout": "range",
+        "reduction": "kahan",
+        "skip_y": true
+      },
+      {
+        "blocks": 8,
+        "layout": "range",
+        "reduction": "kahan",
+        "skip_y": false
+      }
+    ],
+    "mode": "rules",
+    "selected": 0,
+    "changed": [
+      "reduction"
+    ]
+  },
+  "id": 3,
+  "stage": "verify",
+  "cases": [
+    {
+      "shape": [
+        8,
+        64
+      ],
+      "max_abs": 4.754215478897095e-05,
+      "failures": 0
+    },
+    {
+      "shape": [
+        8,
+        128
+      ],
+      "max_abs": 6.866455078125e-05,
+      "failures": 0
+    },
+    {
+      "shape": [
+        8,
+        256
+      ],
+      "max_abs": 0.00022125244140625,
+      "failures": 0
+    },
+    {
+      "shape": [
+        8,
+        512
+      ],
+      "max_abs": 0.002202890726039186,
+      "failures": 512
+    }
+  ],
+  "error": "(8, 512) [2,0] expected 0.0, got -0.00037384033203125"
+}

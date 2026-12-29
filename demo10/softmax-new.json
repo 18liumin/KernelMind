@@ -1,0 +1,359 @@
+{
+  "task": "softmax",
+  "plan": [
+    [
+      "max",
+      "x"
+    ],
+    [
+      "sub",
+      "x",
+      0
+    ],
+    [
+      "exp",
+      1
+    ],
+    [
+      "sum",
+      2
+    ],
+    [
+      "div",
+      2,
+      3
+    ]
+  ],
+  "seed": 8042,
+  "backend": "cpu",
+  "env": {
+    "code": "b9f89ee4fe4578d65b990976a63cb83aa2b50e6c67596371392f3af815096d96",
+    "machine": "x86_64",
+    "system": "macOS-10.16-x86_64-i386-64bit",
+    "compiler": "c++",
+    "numpy": "1.21.2",
+    "soc": null,
+    "device": null,
+    "cmake": null,
+    "cann": null
+  },
+  "repeats": 30,
+  "rows": [
+    {
+      "id": 1,
+      "action": "baseline",
+      "parents": [],
+      "schedule": {
+        "blocks": 1,
+        "layout": "stride",
+        "reduction": "kahan",
+        "skip_y": false
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 8.33294788726846e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 4.054706692624421e-08,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 7.387112144208174e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 1.1523107745770034e-08,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 6.491412546383302e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 2.5422099113325825e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 7.387112144208174e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 2.209388470786333e-09,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        39.454333333,
+        39.505133333,
+        39.486366667,
+        39.463233333,
+        39.434633333,
+        48.118166667,
+        47.360466667
+      ],
+      "us": 39.486366667
+    },
+    {
+      "action": "policy",
+      "parents": [],
+      "schedule": {
+        "blocks": 8,
+        "layout": "range",
+        "reduction": "kahan",
+        "skip_y": true
+      },
+      "id": 2,
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 8.33294788726846e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 4.054706692624421e-08,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 7.387112144208174e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 1.1523107745770034e-08,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 6.491412546383302e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 2.5422099113325825e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 7.387112144208174e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 2.209388470786333e-09,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        39.262633333,
+        40.176333333,
+        39.490266667,
+        39.331133333,
+        40.230733333,
+        41.2463,
+        39.6097
+      ],
+      "us": 39.6097
+    },
+    {
+      "id": 3,
+      "action": "crossover",
+      "parents": [
+        1,
+        2
+      ],
+      "schedule": {
+        "blocks": 8,
+        "layout": "stride",
+        "reduction": "kahan",
+        "skip_y": true
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 8.33294788726846e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 4.054706692624421e-08,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 7.387112144208174e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 1.1523107745770034e-08,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 6.491412546383302e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 2.5422099113325825e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 7.387112144208174e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 2.209388470786333e-09,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        39.124033333,
+        40.864266667,
+        40.005033333,
+        42.6371,
+        46.918466667,
+        39.7042,
+        42.682366667
+      ],
+      "us": 40.864266667
+    }
+  ],
+  "replay": null,
+  "policy": {
+    "bias": {
+      "blocks": 8,
+      "layout": "range",
+      "reduction": "kahan",
+      "skip_y": true
+    },
+    "period": 2
+  },
+  "team": null,
+  "contract": {
+    "task": "softmax",
+    "formula": "stable softmax over last axis",
+    "reference": "km.reference/float64",
+    "inputs": [
+      "x"
+    ],
+    "layout": "C",
+    "dtype": "float32",
+    "rows": [
+      1,
+      1024
+    ],
+    "widths": [
+      64,
+      128,
+      256,
+      512
+    ],
+    "outputs": {
+      "result": {
+        "atol": 1e-05,
+        "rtol": 2e-05,
+        "finite": true,
+        "shape": "rows,n"
+      }
+    }
+  },
+  "captures": [],
+  "analysis": {
+    "numerical_failures": [],
+    "passed": 3,
+    "measured": 3,
+    "signal": "timing_only",
+    "leader": 1,
+    "median_us": 39.486366667,
+    "mad_pct": 0.08112504822270443
+  }
+}

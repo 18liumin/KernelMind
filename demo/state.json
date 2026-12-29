@@ -1,0 +1,841 @@
+{
+  "task": "reducesum",
+  "plan": [
+    [
+      "sum",
+      "x"
+    ]
+  ],
+  "seed": 42,
+  "backend": "cpu",
+  "env": {
+    "code": "38919c546f22ba1fc7dbbb2680b039ce0733356f0a2aa4b3da28e8d32408f760",
+    "machine": "x86_64",
+    "system": "macOS-10.16-x86_64-i386-64bit",
+    "compiler": "c++",
+    "numpy": "1.21.2",
+    "soc": null,
+    "device": null,
+    "cmake": null,
+    "cann": null
+  },
+  "repeats": 30,
+  "rows": [
+    {
+      "id": 1,
+      "action": "baseline",
+      "parents": [],
+      "schedule": {
+        "blocks": 1,
+        "layout": "stride",
+        "reduction": "kahan",
+        "skip_y": false
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 1.3493001461029053e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 6.072688847780228e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.2227334082126617e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 0.00023851552396081388,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 2.477318048477173e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 4.172325134277344e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 0.00010282360017299652,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 0.0001408676616847515,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        22.849966667,
+        20.642066667,
+        21.021666667,
+        23.053366667,
+        19.1042,
+        19.130066667,
+        19.095733333
+      ],
+      "us": 20.642066667
+    },
+    {
+      "id": 2,
+      "action": "rewrite",
+      "parents": [],
+      "schedule": {
+        "blocks": 8,
+        "layout": "range",
+        "reduction": "kahan",
+        "skip_y": true
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 1.3493001461029053e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 6.072688847780228e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.2227334082126617e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 0.00023851552396081388,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 2.477318048477173e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 4.172325134277344e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 0.00010282360017299652,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 0.0001408676616847515,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        19.129966667,
+        19.865333333,
+        21.339966667,
+        18.8924,
+        18.896033333,
+        18.901733333,
+        18.8951
+      ],
+      "us": 18.901733333
+    },
+    {
+      "id": 3,
+      "action": "crossover",
+      "parents": [
+        2,
+        1
+      ],
+      "schedule": {
+        "blocks": 8,
+        "layout": "stride",
+        "reduction": "kahan",
+        "skip_y": true
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 1.3493001461029053e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 6.072688847780228e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.2227334082126617e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 0.00023851552396081388,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 2.477318048477173e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 4.172325134277344e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 0.00010282360017299652,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 0.0001408676616847515,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        20.968833333,
+        27.3524,
+        21.678366667,
+        18.982233333,
+        18.9351,
+        19.194066667,
+        19.950666667
+      ],
+      "us": 19.950666667
+    },
+    {
+      "id": 4,
+      "action": "mutation",
+      "parents": [
+        1
+      ],
+      "schedule": {
+        "blocks": 8,
+        "layout": "stride",
+        "reduction": "kahan",
+        "skip_y": false
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 1.3493001461029053e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 6.072688847780228e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.2227334082126617e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 0.00023851552396081388,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 2.477318048477173e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 4.172325134277344e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 0.00010282360017299652,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 0.0001408676616847515,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        20.114866667,
+        19.8071,
+        20.094866667,
+        19.164266667,
+        19.155033333,
+        19.154866667,
+        19.156033333
+      ],
+      "us": 19.164266667
+    },
+    {
+      "id": 5,
+      "action": "rewrite",
+      "parents": [],
+      "schedule": {
+        "blocks": 1,
+        "layout": "stride",
+        "reduction": "plain",
+        "skip_y": true
+      },
+      "stage": "verify",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 4.754215478897095e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 6.866455078125e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 0.00022125244140625,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 0.002202890726039186,
+          "failures": 512
+        }
+      ],
+      "error": "(8, 512) [2,0] expected 0.0, got -0.00037384033203125"
+    },
+    {
+      "id": 6,
+      "action": "mutation",
+      "parents": [
+        4
+      ],
+      "schedule": {
+        "blocks": 4,
+        "layout": "stride",
+        "reduction": "kahan",
+        "skip_y": false
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 1.3493001461029053e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 6.072688847780228e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.2227334082126617e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 0.00023851552396081388,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 2.477318048477173e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 4.172325134277344e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 0.00010282360017299652,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 0.0001408676616847515,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        19.162466667,
+        19.166466667,
+        19.1566,
+        19.159933333,
+        19.358566667,
+        20.6303,
+        19.2475
+      ],
+      "us": 19.166466667
+    },
+    {
+      "id": 7,
+      "action": "crossover",
+      "parents": [
+        2,
+        4
+      ],
+      "schedule": {
+        "blocks": 8,
+        "layout": "range",
+        "reduction": "kahan",
+        "skip_y": false
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 1.3493001461029053e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 6.072688847780228e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.2227334082126617e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 0.00023851552396081388,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 2.477318048477173e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 4.172325134277344e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 0.00010282360017299652,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 0.0001408676616847515,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        19.864933333,
+        21.9319,
+        19.175133333,
+        19.1562,
+        24.3481,
+        20.4432,
+        19.437866667
+      ],
+      "us": 19.864933333
+    },
+    {
+      "id": 8,
+      "action": "mutation",
+      "parents": [
+        6
+      ],
+      "schedule": {
+        "blocks": 4,
+        "layout": "range",
+        "reduction": "kahan",
+        "skip_y": false
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 1.3493001461029053e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 6.072688847780228e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.2227334082126617e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 0.00023851552396081388,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 2.477318048477173e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 4.172325134277344e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 0.00010282360017299652,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 0.0001408676616847515,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        22.9559,
+        20.814766667,
+        19.3838,
+        19.430733333,
+        19.7392,
+        19.370966667,
+        23.065166667
+      ],
+      "us": 19.7392
+    },
+    {
+      "id": 9,
+      "action": "crossover",
+      "parents": [
+        2,
+        6
+      ],
+      "schedule": {
+        "blocks": 4,
+        "layout": "stride",
+        "reduction": "kahan",
+        "skip_y": true
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 1.3493001461029053e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 6.072688847780228e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.2227334082126617e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 0.00023851552396081388,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 2.477318048477173e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 4.172325134277344e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 0.00010282360017299652,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 0.0001408676616847515,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        19.231133333,
+        18.918233333,
+        22.823633333,
+        20.344833333,
+        18.925633333,
+        19.443833333,
+        18.939733333
+      ],
+      "us": 19.231133333
+    },
+    {
+      "id": 10,
+      "action": "mutation",
+      "parents": [
+        8
+      ],
+      "schedule": {
+        "blocks": 4,
+        "layout": "range",
+        "reduction": "plain",
+        "skip_y": false
+      },
+      "stage": "verify",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 4.754215478897095e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 6.866455078125e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 0.00022125244140625,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 0.002202890726039186,
+          "failures": 512
+        }
+      ],
+      "error": "(8, 512) [2,0] expected 0.0, got -0.00037384033203125"
+    }
+  ],
+  "replay": null
+}

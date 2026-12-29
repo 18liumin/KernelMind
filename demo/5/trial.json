@@ -1,0 +1,47 @@
+{
+  "id": 5,
+  "action": "rewrite",
+  "parents": [],
+  "schedule": {
+    "blocks": 1,
+    "layout": "stride",
+    "reduction": "plain",
+    "skip_y": true
+  },
+  "stage": "verify",
+  "cases": [
+    {
+      "shape": [
+        8,
+        64
+      ],
+      "max_abs": 4.754215478897095e-05,
+      "failures": 0
+    },
+    {
+      "shape": [
+        8,
+        128
+      ],
+      "max_abs": 6.866455078125e-05,
+      "failures": 0
+    },
+    {
+      "shape": [
+        8,
+        256
+      ],
+      "max_abs": 0.00022125244140625,
+      "failures": 0
+    },
+    {
+      "shape": [
+        8,
+        512
+      ],
+      "max_abs": 0.002202890726039186,
+      "failures": 512
+    }
+  ],
+  "error": "(8, 512) [2,0] expected 0.0, got -0.00037384033203125"
+}

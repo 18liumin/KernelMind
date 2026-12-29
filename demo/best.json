@@ -1,0 +1,95 @@
+{
+  "task": "reducesum",
+  "plan": [
+    [
+      "sum",
+      "x"
+    ]
+  ],
+  "id": 2,
+  "action": "rewrite",
+  "parents": [],
+  "schedule": {
+    "blocks": 8,
+    "layout": "range",
+    "reduction": "kahan",
+    "skip_y": true
+  },
+  "stage": "passed",
+  "cases": [
+    {
+      "shape": [
+        8,
+        64
+      ],
+      "max_abs": 1.3493001461029053e-05,
+      "failures": 0
+    },
+    {
+      "shape": [
+        8,
+        128
+      ],
+      "max_abs": 6.072688847780228e-06,
+      "failures": 0
+    },
+    {
+      "shape": [
+        8,
+        256
+      ],
+      "max_abs": 1.2227334082126617e-05,
+      "failures": 0
+    },
+    {
+      "shape": [
+        8,
+        512
+      ],
+      "max_abs": 0.00023851552396081388,
+      "failures": 0
+    },
+    {
+      "shape": [
+        1,
+        64
+      ],
+      "max_abs": 2.477318048477173e-07,
+      "failures": 0
+    },
+    {
+      "shape": [
+        3,
+        128
+      ],
+      "max_abs": 4.172325134277344e-07,
+      "failures": 0
+    },
+    {
+      "shape": [
+        7,
+        256
+      ],
+      "max_abs": 0.00010282360017299652,
+      "failures": 0
+    },
+    {
+      "shape": [
+        5,
+        512
+      ],
+      "max_abs": 0.0001408676616847515,
+      "failures": 0
+    }
+  ],
+  "samples": [
+    19.129966667,
+    19.865333333,
+    21.339966667,
+    18.8924,
+    18.896033333,
+    18.901733333,
+    18.8951
+  ],
+  "us": 18.901733333
+}

@@ -1,0 +1,70 @@
+{
+  "task": "rmsnorm",
+  "backend": "cpu",
+  "agent": "replay",
+  "seed": 828,
+  "attempts": [
+    {
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 2.2921538800346752e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 1.0794594862417739e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.2795999948522763e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 1.447153015199376e-07,
+          "failures": 0
+        }
+      ],
+      "stage": "passed",
+      "plan": [
+        [
+          "mul",
+          "x",
+          "x"
+        ],
+        [
+          "mean",
+          0
+        ],
+        [
+          "eps",
+          1
+        ],
+        [
+          "sqrt",
+          2
+        ],
+        [
+          "div",
+          "x",
+          3
+        ]
+      ]
+    }
+  ],
+  "passed": true
+}

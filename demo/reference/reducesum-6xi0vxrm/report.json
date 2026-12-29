@@ -1,0 +1,52 @@
+{
+  "task": "reducesum",
+  "backend": "cpu",
+  "agent": "replay",
+  "seed": 828,
+  "attempts": [
+    {
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 1.368299126625061e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 2.4343840777873993e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 4.7513050958514214e-05,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 0.00021484866738319397,
+          "failures": 0
+        }
+      ],
+      "stage": "passed",
+      "plan": [
+        [
+          "sum",
+          "x"
+        ]
+      ]
+    }
+  ],
+  "passed": true
+}

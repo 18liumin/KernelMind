@@ -1,0 +1,354 @@
+{
+  "task": "silu",
+  "plan": [
+    [
+      "neg",
+      "x"
+    ],
+    [
+      "exp",
+      0
+    ],
+    [
+      "plus1",
+      1
+    ],
+    [
+      "div",
+      "x",
+      2
+    ]
+  ],
+  "seed": 8041,
+  "backend": "cpu",
+  "env": {
+    "code": "b9f89ee4fe4578d65b990976a63cb83aa2b50e6c67596371392f3af815096d96",
+    "machine": "x86_64",
+    "system": "macOS-10.16-x86_64-i386-64bit",
+    "compiler": "c++",
+    "numpy": "1.21.2",
+    "soc": null,
+    "device": null,
+    "cmake": null,
+    "cann": null
+  },
+  "repeats": 30,
+  "rows": [
+    {
+      "id": 1,
+      "action": "baseline",
+      "parents": [],
+      "schedule": {
+        "blocks": 1,
+        "layout": "stride",
+        "reduction": "kahan",
+        "skip_y": false
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 8.740710679688846e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 9.761656425411047e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.1335124927569495e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 1.1481522754763773e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 2.1395166793780618e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 1.9524246663848999e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 1.1335124927569495e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 1.900321251468995e-07,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        18.8223,
+        23.167533333,
+        17.073166667,
+        28.225466667,
+        15.838033333,
+        19.696333333,
+        15.081266667
+      ],
+      "us": 18.8223
+    },
+    {
+      "action": "policy",
+      "parents": [],
+      "schedule": {
+        "blocks": 8,
+        "layout": "range",
+        "reduction": "kahan",
+        "skip_y": true
+      },
+      "id": 2,
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 8.740710679688846e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 9.761656425411047e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.1335124927569495e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 1.1481522754763773e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 2.1395166793780618e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 1.9524246663848999e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 1.1335124927569495e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 1.900321251468995e-07,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        15.0982,
+        16.2689,
+        16.041233333,
+        15.216466667,
+        15.0219,
+        15.0682,
+        16.6849
+      ],
+      "us": 15.216466667
+    },
+    {
+      "id": 3,
+      "action": "crossover",
+      "parents": [
+        2,
+        1
+      ],
+      "schedule": {
+        "blocks": 8,
+        "layout": "stride",
+        "reduction": "kahan",
+        "skip_y": false
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 8.740710679688846e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 9.761656425411047e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.1335124927569495e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 1.1481522754763773e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 2.1395166793780618e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 1.9524246663848999e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 1.1335124927569495e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 1.900321251468995e-07,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        15.325933333,
+        15.772866667,
+        15.9332,
+        16.241766667,
+        15.376166667,
+        17.0701,
+        15.738766667
+      ],
+      "us": 15.772866667
+    }
+  ],
+  "replay": null,
+  "policy": {
+    "bias": {
+      "blocks": 8,
+      "layout": "range",
+      "reduction": "kahan",
+      "skip_y": true
+    },
+    "period": 2
+  },
+  "team": null,
+  "contract": {
+    "task": "silu",
+    "formula": "x/(1+exp(-x))",
+    "reference": "km.reference/float64",
+    "inputs": [
+      "x"
+    ],
+    "layout": "C",
+    "dtype": "float32",
+    "rows": [
+      1,
+      1024
+    ],
+    "widths": [
+      64,
+      128,
+      256,
+      512
+    ],
+    "outputs": {
+      "result": {
+        "atol": 1e-05,
+        "rtol": 2e-05,
+        "finite": true,
+        "shape": "rows,n"
+      }
+    }
+  },
+  "captures": [],
+  "analysis": {
+    "numerical_failures": [],
+    "passed": 3,
+    "measured": 3,
+    "signal": "timing_only",
+    "leader": 2,
+    "median_us": 15.216466667,
+    "mad_pct": 1.2786586482784303
+  }
+}

@@ -1,0 +1,348 @@
+{
+  "task": "silu",
+  "plan": [
+    [
+      "neg",
+      "x"
+    ],
+    [
+      "exp",
+      0
+    ],
+    [
+      "plus1",
+      1
+    ],
+    [
+      "div",
+      "x",
+      2
+    ]
+  ],
+  "seed": 8041,
+  "backend": "cpu",
+  "env": {
+    "code": "b9f89ee4fe4578d65b990976a63cb83aa2b50e6c67596371392f3af815096d96",
+    "machine": "x86_64",
+    "system": "macOS-10.16-x86_64-i386-64bit",
+    "compiler": "c++",
+    "numpy": "1.21.2",
+    "soc": null,
+    "device": null,
+    "cmake": null,
+    "cann": null
+  },
+  "repeats": 30,
+  "rows": [
+    {
+      "id": 1,
+      "action": "baseline",
+      "parents": [],
+      "schedule": {
+        "blocks": 1,
+        "layout": "stride",
+        "reduction": "kahan",
+        "skip_y": false
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 8.740710679688846e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 9.761656425411047e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.1335124927569495e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 1.1481522754763773e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 2.1395166793780618e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 1.9524246663848999e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 1.1335124927569495e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 1.900321251468995e-07,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        16.633466667,
+        15.085933333,
+        15.083966667,
+        15.3059,
+        15.082066667,
+        15.088333333,
+        15.092733333
+      ],
+      "us": 15.088333333
+    },
+    {
+      "id": 2,
+      "action": "mutation",
+      "parents": [
+        1
+      ],
+      "schedule": {
+        "blocks": 4,
+        "layout": "stride",
+        "reduction": "kahan",
+        "skip_y": false
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 8.740710679688846e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 9.761656425411047e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.1335124927569495e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 1.1481522754763773e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 2.1395166793780618e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 1.9524246663848999e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 1.1335124927569495e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 1.900321251468995e-07,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        15.215366667,
+        15.177466667,
+        15.191533333,
+        15.3868,
+        15.175233333,
+        15.172,
+        15.1884
+      ],
+      "us": 15.1884
+    },
+    {
+      "id": 3,
+      "action": "rewrite",
+      "parents": [],
+      "schedule": {
+        "blocks": 4,
+        "layout": "range",
+        "reduction": "kahan",
+        "skip_y": false
+      },
+      "stage": "passed",
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 8.740710679688846e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 9.761656425411047e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 1.1335124927569495e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 1.1481522754763773e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            1,
+            64
+          ],
+          "max_abs": 2.1395166793780618e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            3,
+            128
+          ],
+          "max_abs": 1.9524246663848999e-07,
+          "failures": 0
+        },
+        {
+          "shape": [
+            7,
+            256
+          ],
+          "max_abs": 1.1335124927569495e-06,
+          "failures": 0
+        },
+        {
+          "shape": [
+            5,
+            512
+          ],
+          "max_abs": 1.900321251468995e-07,
+          "failures": 0
+        }
+      ],
+      "samples": [
+        15.339533333,
+        15.334166667,
+        15.3556,
+        15.3023,
+        16.048266667,
+        16.221566667,
+        15.463633333
+      ],
+      "us": 15.3556
+    }
+  ],
+  "replay": null,
+  "policy": {
+    "bias": {},
+    "period": 0
+  },
+  "team": null,
+  "contract": {
+    "task": "silu",
+    "formula": "x/(1+exp(-x))",
+    "reference": "km.reference/float64",
+    "inputs": [
+      "x"
+    ],
+    "layout": "C",
+    "dtype": "float32",
+    "rows": [
+      1,
+      1024
+    ],
+    "widths": [
+      64,
+      128,
+      256,
+      512
+    ],
+    "outputs": {
+      "result": {
+        "atol": 1e-05,
+        "rtol": 2e-05,
+        "finite": true,
+        "shape": "rows,n"
+      }
+    }
+  },
+  "captures": [],
+  "analysis": {
+    "numerical_failures": [],
+    "passed": 3,
+    "measured": 3,
+    "signal": "timing_only",
+    "leader": 1,
+    "median_us": 15.088333333,
+    "mad_pct": 0.02916160388886077
+  }
+}

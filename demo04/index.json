@@ -1,0 +1,12 @@
+[
+  {
+    "path": "1/skill.json",
+    "status": "rejected",
+    "field": "reduction"
+  },
+  {
+    "path": "2/skill.json",
+    "status": "rejected",
+    "field": "blocks"
+  }
+]

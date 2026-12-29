@@ -1,0 +1,58 @@
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+#define __global__
+#define __aicore__
+#define __gm__
+#define GM_ADDR uint8_t *
+namespace AscendC {
+enum { PIPE_ALL };
+template <int> void PipeBarrier() {}
+enum class QuePosition { VECCALC };
+template <class T> struct Tensor {
+  T *p;
+  Tensor operator[](unsigned i) const { return {p + i}; }
+  T GetValue(unsigned i) const { return p[i]; }
+  void SetGlobalBuffer(T *a, unsigned) { p = a; }
+};
+template <class T> using GlobalTensor = Tensor<T>;
+template <QuePosition> struct TBuf {
+  std::vector<float> data;
+  template <class T> Tensor<T> Get() { return {data.data()}; }
+};
+struct TPipe {
+  template <class B> void InitBuffer(B &b, unsigned bytes) {
+    b.data.resize(bytes / 4);
+  }
+};
+using V = Tensor<float>;
+void DataCopy(V z, V a, unsigned n) { std::copy_n(a.p, n, z.p); }
+void Duplicate(V z, float k, unsigned n) { std::fill_n(z.p, n, k); }
+#define BIN(fn, op)                                                            \
+  void fn(V z, V a, V b, unsigned n) {                                         \
+    for (unsigned i = 0; i < n; ++i)                                           \
+      z.p[i] = a.p[i] op b.p[i];                                               \
+  }
+BIN(Add, +)
+BIN(Sub, -)
+BIN(Mul, *)
+BIN(Div, /)
+void Adds(V z, V a, float k, unsigned n) {
+  for (unsigned i = 0; i < n; ++i)
+    z.p[i] = a.p[i] + k;
+}
+void Muls(V z, V a, float k, unsigned n) {
+  for (unsigned i = 0; i < n; ++i)
+    z.p[i] = a.p[i] * k;
+}
+void Exp(V z, V a, unsigned n) {
+  for (unsigned i = 0; i < n; ++i)
+    z.p[i] = std::exp(a.p[i]);
+}
+void Sqrt(V z, V a, unsigned n) {
+  for (unsigned i = 0; i < n; ++i)
+    z.p[i] = std::sqrt(a.p[i]);
+}
+} // namespace AscendC

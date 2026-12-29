@@ -1,0 +1,28 @@
+{
+  "env": {
+    "code": "b9f89ee4fe4578d65b990976a63cb83aa2b50e6c67596371392f3af815096d96",
+    "machine": "x86_64",
+    "system": "macOS-10.16-x86_64-i386-64bit",
+    "compiler": "c++",
+    "numpy": "1.21.2",
+    "soc": null,
+    "device": null,
+    "cmake": null,
+    "cann": null
+  },
+  "backend": "cpu",
+  "version": "revision-vsevdn32",
+  "parent": "base",
+  "policy": {
+    "bias": {
+      "blocks": 8,
+      "layout": "range",
+      "reduction": "kahan",
+      "skip_y": true
+    },
+    "period": 2
+  },
+  "seen": [
+    "reducesum"
+  ]
+}

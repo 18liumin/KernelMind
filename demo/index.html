@@ -1,0 +1,47 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+    <title>KernelMind · 实验记录</title><style>
+    body{font:15px/1.6 system-ui;color:#162f38;background:#f3f6f5;margin:5% auto;width:92%;max-width:1120px}
+    small,a{color:#006e66}h1{font-size:34px;margin:6px 0}article{display:flex;gap:40px;flex-wrap:wrap}
+    b{font-size:23px}table{width:100%;border-collapse:collapse;background:white}
+    td,th{text-align:left;padding:14px;border-bottom:1px solid #e1e9e9}
+    th{background:#173943;color:white}tr:target{background:#fff1b9}
+    div{min-width:118px;background:linear-gradient(to right,#b5ebd8 var(--w),#edf3f2 var(--w));padding:5px}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:310px}summary,select{cursor:pointer}
+    section{overflow:auto}select{padding:6px;margin:12px 0}</style><small>KERNELMIND / 02</small><h1>reducesum / cpu</h1>
+    <article><span>通过 / 已测<br><b>8 / 10</b></span>
+    <span>本轮最低延迟<br><b>#2 · 18.902 μs</b></span></article>
+    <p>8 × 512 · FP32 · 七批均值的中位数 · 条形越长越快。CPU 模拟耗时不能预测 NPU 性能。</p>
+    <a href="state.json">实验数据</a>　<select onchange="for(const r of document.querySelectorAll('tbody tr'))r.hidden=this.value!='all'&&r.dataset.ok!=this.value">
+    <option value="all">全部候选</option><option value="1">只看通过</option><option value="0">只看失败</option></select>
+    <section><table><thead><tr><th>编号</th><th>操作 / 父代</th><th>调度</th><th>延迟</th><th>文件</th></tr></thead>
+    <tbody><tr id="c1" data-ok="1"><td>#1</td>
+        <td>baseline<br>—</td><td>1 核 · stride · kahan</td><td><div style="--w:91.6%">20.642 μs</div></td>
+        <td><a href="1/kernel.cpp">源码</a> · <a href="1/trial.json">passed</a>
+        <details><summary>诊断</summary><pre>[22.849966667, 20.642066667, 21.021666667, 23.053366667, 19.1042, 19.130066667, 19.095733333]</pre></details></td></tr><tr id="c2" data-ok="1"><td>#2</td>
+        <td>rewrite<br>—</td><td>8 核 · range · kahan · 省略 Y</td><td><div style="--w:100.0%">18.902 μs</div></td>
+        <td><a href="2/kernel.cpp">源码</a> · <a href="2/trial.json">passed</a>
+        <details><summary>诊断</summary><pre>[19.129966667, 19.865333333, 21.339966667, 18.8924, 18.896033333, 18.901733333, 18.8951]</pre></details></td></tr><tr id="c3" data-ok="1"><td>#3</td>
+        <td>crossover<br><a href="#c2">#2</a> + <a href="#c1">#1</a></td><td>8 核 · stride · kahan · 省略 Y</td><td><div style="--w:94.7%">19.951 μs</div></td>
+        <td><a href="3/kernel.cpp">源码</a> · <a href="3/trial.json">passed</a>
+        <details><summary>诊断</summary><pre>[20.968833333, 27.3524, 21.678366667, 18.982233333, 18.9351, 19.194066667, 19.950666667]</pre></details></td></tr><tr id="c4" data-ok="1"><td>#4</td>
+        <td>mutation<br><a href="#c1">#1</a></td><td>8 核 · stride · kahan</td><td><div style="--w:98.6%">19.164 μs</div></td>
+        <td><a href="4/kernel.cpp">源码</a> · <a href="4/trial.json">passed</a>
+        <details><summary>诊断</summary><pre>[20.114866667, 19.8071, 20.094866667, 19.164266667, 19.155033333, 19.154866667, 19.156033333]</pre></details></td></tr><tr id="c5" data-ok="0"><td>#5</td>
+        <td>rewrite<br>—</td><td>1 核 · stride · plain · 省略 Y</td><td>未通过</td>
+        <td><a href="5/kernel.cpp">源码</a> · <a href="5/trial.json">verify</a>
+        <details><summary>诊断</summary><pre>(8, 512) [2,0] expected 0.0, got -0.00037384033203125</pre></details></td></tr><tr id="c6" data-ok="1"><td>#6</td>
+        <td>mutation<br><a href="#c4">#4</a></td><td>4 核 · stride · kahan</td><td><div style="--w:98.6%">19.166 μs</div></td>
+        <td><a href="6/kernel.cpp">源码</a> · <a href="6/trial.json">passed</a>
+        <details><summary>诊断</summary><pre>[19.162466667, 19.166466667, 19.1566, 19.159933333, 19.358566667, 20.6303, 19.2475]</pre></details></td></tr><tr id="c7" data-ok="1"><td>#7</td>
+        <td>crossover<br><a href="#c2">#2</a> + <a href="#c4">#4</a></td><td>8 核 · range · kahan</td><td><div style="--w:95.2%">19.865 μs</div></td>
+        <td><a href="7/kernel.cpp">源码</a> · <a href="7/trial.json">passed</a>
+        <details><summary>诊断</summary><pre>[19.864933333, 21.9319, 19.175133333, 19.1562, 24.3481, 20.4432, 19.437866667]</pre></details></td></tr><tr id="c8" data-ok="1"><td>#8</td>
+        <td>mutation<br><a href="#c6">#6</a></td><td>4 核 · range · kahan</td><td><div style="--w:95.8%">19.739 μs</div></td>
+        <td><a href="8/kernel.cpp">源码</a> · <a href="8/trial.json">passed</a>
+        <details><summary>诊断</summary><pre>[22.9559, 20.814766667, 19.3838, 19.430733333, 19.7392, 19.370966667, 23.065166667]</pre></details></td></tr><tr id="c9" data-ok="1"><td>#9</td>
+        <td>crossover<br><a href="#c2">#2</a> + <a href="#c6">#6</a></td><td>4 核 · stride · kahan · 省略 Y</td><td><div style="--w:98.3%">19.231 μs</div></td>
+        <td><a href="9/kernel.cpp">源码</a> · <a href="9/trial.json">passed</a>
+        <details><summary>诊断</summary><pre>[19.231133333, 18.918233333, 22.823633333, 20.344833333, 18.925633333, 19.443833333, 18.939733333]</pre></details></td></tr><tr id="c10" data-ok="0"><td>#10</td>
+        <td>mutation<br><a href="#c8">#8</a></td><td>4 核 · range · plain</td><td>未通过</td>
+        <td><a href="10/kernel.cpp">源码</a> · <a href="10/trial.json">verify</a>
+        <details><summary>诊断</summary><pre>(8, 512) [2,0] expected 0.0, got -0.00037384033203125</pre></details></td></tr></tbody></table></section>

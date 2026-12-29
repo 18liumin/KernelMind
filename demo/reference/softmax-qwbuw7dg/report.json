@@ -1,0 +1,70 @@
+{
+  "task": "softmax",
+  "backend": "cpu",
+  "agent": "replay",
+  "seed": 828,
+  "attempts": [
+    {
+      "cases": [
+        {
+          "shape": [
+            8,
+            64
+          ],
+          "max_abs": 5.680129366858466e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            128
+          ],
+          "max_abs": 4.054706692624421e-08,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            256
+          ],
+          "max_abs": 7.387112144208174e-09,
+          "failures": 0
+        },
+        {
+          "shape": [
+            8,
+            512
+          ],
+          "max_abs": 1.1523107745770034e-08,
+          "failures": 0
+        }
+      ],
+      "stage": "passed",
+      "plan": [
+        [
+          "max",
+          "x"
+        ],
+        [
+          "sub",
+          "x",
+          0
+        ],
+        [
+          "exp",
+          1
+        ],
+        [
+          "sum",
+          2
+        ],
+        [
+          "div",
+          2,
+          3
+        ]
+      ]
+    }
+  ],
+  "passed": true
+}
