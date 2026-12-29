@@ -147,6 +147,25 @@ def overflowing_timing(doc):
     doc["widths"]["256"]["pairs"][2]["winner_us"] = 5e-324
 
 
+def missing_ratio(doc):
+    del doc["widths"]["64"]["pairs"][0]["ratio"]
+
+
+def null_ratio(doc):
+    doc["widths"]["128"]["pairs"][1]["ratio"] = None
+
+
+def underflowing_ratio(doc):
+    for p in doc["widths"]["512"]["pairs"]:
+        p["baseline_us"] = 1e-300
+        p["winner_us"] = 1e300
+        p["ratio"] = 1.03
+    w = doc["widths"]["512"]
+    w["median_ratio"] = 1.03
+    w["wins"] = 5
+    w["accepted"] = True
+
+
 def threshold_forgery(doc):
     """Times below 1.03 but stored ratio pinned exactly at the threshold."""
     for name in WIDTHS:
@@ -271,6 +290,18 @@ class VerifyConfirmation(unittest.TestCase):
     def test_overflowing_timing(self):
         with self.assertRaises(vc.Invalid):
             vc.verify(make(mutate=overflowing_timing))
+
+    def test_missing_ratio(self):
+        with self.assertRaises(vc.Invalid):
+            vc.verify(make(mutate=missing_ratio))
+
+    def test_null_ratio(self):
+        with self.assertRaises(vc.Invalid):
+            vc.verify(make(mutate=null_ratio))
+
+    def test_underflowing_ratio(self):
+        with self.assertRaises(vc.Invalid):
+            vc.verify(make(mutate=underflowing_ratio))
 
     def test_stats_recomputed_from_timings(self):
         # Forged stored stats at the acceptance threshold must be rejected.

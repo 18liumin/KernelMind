@@ -52,13 +52,13 @@ def _positive_finite(value):
 
 
 def _safe_ratio(a, b):
-    """Divide two positive finite numbers, rejecting overflow to infinity."""
+    """Divide two positive finite numbers, rejecting overflow and underflow."""
     try:
         ratio = a / b
     except (OverflowError, ZeroDivisionError, ValueError):
-        raise Invalid("pair ratio overflows or is undefined")
-    if not math.isfinite(ratio):
-        raise Invalid("pair ratio overflows or is undefined")
+        raise Invalid("pair ratio overflows, underflows or is undefined")
+    if not math.isfinite(ratio) or ratio <= 0:
+        raise Invalid("pair ratio overflows, underflows or is undefined")
     return ratio
 
 
@@ -90,7 +90,7 @@ def recompute_width(width, baseline, challenger):
     ratios = []
     for i, pair in enumerate(pairs):
         _require_mapping(pair, "pair %d" % i)
-        for key in ("order", "baseline_us", "winner_us"):
+        for key in ("order", "baseline_us", "winner_us", "ratio"):
             if key not in pair:
                 raise Invalid("pair %d missing field %r" % (i, key))
         order = _require_sequence(pair["order"], "pair %d order" % i)
@@ -103,11 +103,10 @@ def recompute_width(width, baseline, challenger):
         if not _positive_finite(a) or not _positive_finite(b):
             raise Invalid("pair %d timing is not positive and finite" % i)
         ratio = _safe_ratio(a, b)
-        if "ratio" in pair and pair["ratio"] is not None:
-            if not _positive_finite(pair["ratio"]):
-                raise Invalid("pair %d stored ratio is not positive and finite" % i)
-            if abs(pair["ratio"] - ratio) > TOL * max(1.0, ratio):
-                raise Invalid("pair %d stored ratio contradicts its timings" % i)
+        if not _positive_finite(pair["ratio"]):
+            raise Invalid("pair %d stored ratio is not positive and finite" % i)
+        if abs(pair["ratio"] - ratio) > TOL * max(1.0, ratio):
+            raise Invalid("pair %d stored ratio contradicts its timings" % i)
         ratios.append(ratio)
     median = statistics.median(ratios)
     if not math.isfinite(median):
