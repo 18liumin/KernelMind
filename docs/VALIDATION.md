@@ -73,3 +73,8 @@ demo 为只读示例，不对其续跑。包内不含编译产物、凭据或历
 ## 2026-12-30 · v1.5 · swap3 可选 A→B→A 三段正确性回归
 
 按主线 Issue #17 续审意见，runner 与验证侧新增可选三段换输入回归：`runtimes/ascend/runner.cpp` 接受第五个可选参数 swaps（0..2），在同一进程、同一 aclrtMalloc 设备缓冲内按轮改写输入并重 launch，逐轮 aclrtSynchronizeStream 后全量输出；默认调用（三或四个参数）的计时协议与输出长度不变。`src/kernelmind/judge/verify.py::swap3` 为 RMSNorm 专项回归：A=(x,y)、B=(roll(x)*0.5,-y) 参考输出显著不同，三轮各独立全量核对，任意一轮复用陈旧结果即拒绝；`tests/test_meta.py` 覆盖 A/B/A 通过、A/A/A 第二轮失败、A/B/B 第三轮失败、CPU 端到端三段协议与原 Add stale 负例。910B4 上两候选（baseline blocks=1 与 multicore blocks=8）真机回放三轮全过（形状 8×512，逐轮最大绝对误差约 1.3e-07~1.4e-07，超差元素 0），退出码 0；两候选 #16 工具脱敏库摘要均 verdict ok。全套 110 项、103 项通过、7 项跳过（通过数已扣除跳过项）。
+
+
+## 2026-12-30 · v1.6 · check_ood 可选分布外行数量级回归
+
+按主线 Issue #19 意见，`src/kernelmind/judge/verify.py` 新增可选离线用例 `ood_rows`/`check_ood`：单个 8×512 张量内混合八行五类数量级——全零行（rms=0，输出恒 0）、epsilon 主导行（rms≈1e-6 << eps=1e-5，参考增益≈316）、普通行（rms≈1）、大常量行（rms=100，增益≈1/100）、单点突出行（零行内 ±80 三点，rms≈6.1），另有 1e-3、10 与随机三行补充尺度；固定种子逐行可复现，各行尺度与 eps（1e-5）及容差（atol=1e-5、rtol=2e-5）的关系见 `ood_rows` docstring。`check_ood` 走 runner 默认两参数协议（计时路径不变），全量输出对逐行参考按任务容差核对，`results` 收集逐类 max_abs 与超差数。任何以固定系数替代逐行 RMS 的核对该用例必拒：epsilon 行需要增益≈316 而大常量行需要≈1/100，单一系数无法同时满足。`tests/test_meta.py` 覆盖通过正例（参数/payload/逐类结果断言）、显式固定系数负例（全局系数输出在 epsilon 行被拒）与 CPU 端到端正例。全套 113 项、106 项通过、7 项跳过（通过数已扣除跳过项）。

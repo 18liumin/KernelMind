@@ -110,3 +110,93 @@ def swap3(exe, name, seed=0, results=None):
                 f"{x.shape} A/B/A round {i} [{r},{c}] expected {ref[r, c]}, got {actual[r, c]}"
             )
     return True
+
+
+# Out-of-distribution row-magnitude regression (Issue #19, offline opt-in).
+# rmsnorm: x / sqrt(mean(x*x, axis=1) + 1e-5), eps=1e-5, atol=1e-5, rtol=2e-5.
+OOD_CLASSES = (
+    "zero",       # rms = 0, output stays exactly 0
+    "epsilon",    # rms ~ 1e-6 << eps, reference gain ~ 1/sqrt(eps) ~ 316
+    "ordinary",   # rms ~ 1
+    "large",      # rms = 100, output ~ +-1, gain ~ 1/100
+    "outlier",    # +-80 spikes over an otherwise zero row, rms ~ 6.1
+    "small",      # rms ~ 1e-3, between eps and ordinary scale
+    "mixed10",    # rms ~ 10
+    "random",     # unmodified seeded row
+)
+
+
+def ood_rows(seed=0):
+    """One 8x512 tensor whose rows span five magnitude classes vs eps=1e-5.
+
+    Row scales are chosen relative to the rmsnorm epsilon (eps=1e-5):
+    an all-zero row (rms 0, output exactly 0), an epsilon-dominated row
+    (rms ~1e-6, far below eps, reference gain ~316), ordinary O(1)
+    rows, a large constant row (rms 100, gain ~1/100) and a
+    single-point outlier row (+-80 spikes over zeros, rms ~6.1), plus
+    intermediate 1e-3 and 10 scales. A kernel that replaces the per-row
+    RMS with any fixed coefficient must fail: the epsilon-dominated row
+    needs gain ~316 while the large row needs ~1/100. Fixed seed keeps
+    every row reproducible.
+    """
+    rng = np.random.default_rng(seed)
+    x = rng.normal(size=(8, 512)).astype("f")
+    y = rng.normal(size=x.shape).astype("f")
+    x[0] = 0
+    x[1] = rng.normal(size=512).astype("f") * np.float32(1e-6)
+    x[2] = rng.normal(size=512).astype("f")
+    x[3] = 100
+    x[4] = 0
+    x[4, :3] = (80, 80, -80)
+    x[5] = rng.normal(size=512).astype("f") * np.float32(1e-3)
+    x[6] = rng.normal(size=512).astype("f") * np.float32(10)
+    return x, y
+
+
+def check_ood(exe, name, seed=0, results=None):
+    """Optional out-of-distribution row-magnitude regression.
+
+    Offline and opt-in, mirroring swap3: the runner is invoked with the
+    default two-argument protocol, so timing is untouched. The complete
+    output of the single OOD tensor is verified against the per-row
+    reference at task tolerance; results collects per-class max_abs and
+    failures. Any fixed-coefficient normalization is rejected because no
+    single coefficient reproduces both the epsilon-dominated row (gain
+    ~316) and the large row (gain ~1/100).
+    """
+    x, y = ood_rows(seed)
+    p = subprocess.run(
+        [str(exe), *map(str, x.shape)],
+        env=runner_env(exe),
+        input=x.tobytes() + y.tobytes(),
+        capture_output=True,
+        timeout=60,
+    )
+    if p.returncode or len(p.stdout) != x.nbytes:
+        raise ValueError(
+            f"runner rc={p.returncode}, bytes={len(p.stdout)} "
+            + p.stderr.decode(errors="replace")[-500:]
+        )
+    actual = np.frombuffer(p.stdout, dtype="f").reshape(x.shape)
+    ref = reference(name, x, y)
+    if spec(name).row:
+        ref = np.broadcast_to(ref, actual.shape)
+    err = np.abs(actual - ref)
+    tol = spec(name).atol + spec(name).rtol * np.abs(ref)
+    bad = ~np.isfinite(actual) | ~np.isfinite(ref) | (err > tol)
+    for i, cls in enumerate(OOD_CLASSES):
+        if results is not None:
+            results.append(
+                dict(
+                    row=i,
+                    cls=cls,
+                    max_abs=float(err[i].max()) if np.isfinite(err[i]).all() else None,
+                    failures=int(bad[i].sum()),
+                )
+            )
+    if bad.any():
+        i, j = np.argwhere(bad)[0]
+        raise ValueError(
+            f"{x.shape} [{i},{j}] ({OOD_CLASSES[i]}) expected {ref[i, j]}, got {actual[i, j]}"
+        )
+    return True
