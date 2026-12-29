@@ -67,3 +67,7 @@ python -m unittest discover -s tests -v
 ## 每次交接
 
 更新任务表和 [验证记录](VALIDATION.md)，附提交号、运行环境、可复现命令、通过与跳过项、失败阶段和下一条可执行操作。不要提交原始请求、隐藏输入、凭据或整份 runs 目录。只有完成 A、B、C 的实际验收，才能声明自动源码修复链路可用。NPU 结论另附真机记录。
+
+### RMSNorm 换输入检查
+
+对重新构建的可信 runner 可选调用 `kernelmind.judge.verify.swap3(exe, "rmsnorm", seed=0, results=[])`。保留传入的列表以读取逐轮结果。默认计时仍使用 A→B。[真机验收与限制](NPU_RESULTS.md#rmsnorm-同缓冲区三轮回归)。
