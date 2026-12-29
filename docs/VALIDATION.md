@@ -64,7 +64,7 @@ demo 为只读示例，不对其续跑。包内不含编译产物、凭据或历
 
 ## 2026-12-29 · v1.2 · 离线校验动态库归属记录
 
-`tools/verify_ldd.py` 离线读取已捕获的 ldd 文本与预期候选库相对路径，核对 libkm_kernel.so 解析后的真实路径；缺失、not found、重复、串用其他候选或符号链接转发时拒绝。只输出候选编号、库名与判定，错误以固定文案表示，不回显路径、加载地址或环境变量；不执行待测二进制、不调用 shell、不改线上评测。用法：`python tools/verify_ldd.py RECORD.json [RECORD.json ...]`，记录为含 candidate、library、ldd_text、expected 的对象或其数组，全部校验通过返回 0。ok 仅证明记录与路径一致，不证明实际运行时加载。测试 `tests/test_verify_ldd.py` 共 15 项，覆盖正常、默认库名、缺失、not found、重复行、交叉候选、符号链接转发、无符号链接正例、缺字段、坏类型、非对象记录、批处理与脱敏输出及读错误脱敏。
+`tools/verify_ldd.py` 离线读取已捕获的 ldd 文本与预期候选库相对路径，核对 libkm_kernel.so 解析后的真实路径；缺失、not found、重复、串用其他候选或符号链接转发时拒绝。只输出候选编号、库名与判定，错误以固定文案表示，不回显路径、加载地址或环境变量；不执行待测二进制、不调用 shell、不改线上评测。用法：`python tools/verify_ldd.py RECORD.json [RECORD.json ...]`，记录 schema 现为 {candidate, run_root, ldd_text}（首版 expected 字段已废弃，现行用法与匹配规则见 v1.4 节）。ok 仅证明记录与路径一致，不证明实际运行时加载。测试 `tests/test_verify_ldd.py` 共 15 项，覆盖正常、默认库名、缺失、not found、重复行、交叉候选、符号链接转发、无符号链接正例、缺字段、坏类型、非对象记录、批处理与脱敏输出及读错误脱敏。
 
 ## 2026-12-30 · v1.3 · verify_ldd 审查修复：候选绑定与脱敏加固
 

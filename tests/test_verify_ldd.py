@@ -3,8 +3,9 @@
 Covers: accepted records against real run roots, library missing / not
 found / duplicated, custom library names, bare library names, ".."
 escape, cross-candidate and cross-run resolution, candidate binding to
-a real file, symbolic-link redirects below the trusted root, root
-aliases (cross-platform), malformed records, marker-leak regression on
+a real file, symbolic-link redirects below the trusted root (explicit
+root alias, cross-platform), reverse-alias rejection, root aliases,
+malformed records, marker-leak regression on
 stdout and stderr, empty-array rejection, and batch continuation with
 sanitized output. No binary is executed and no shell is invoked by the
 tool under test.
@@ -182,24 +183,68 @@ class VerifyLdd(unittest.TestCase):
             self.assertIn("not accessible", str(ctx.exception))
 
     def test_symlink_candidate_dir_redirected(self):
-        with tempfile.TemporaryDirectory() as root:
-            make_run(root, 2)
-            make_symlink(os.path.join(root, "2"), os.path.join(root, "1"))
-            redirected = os.path.join(root, "1", "build", "lib",
+        """Reproduces on any platform: explicit root alias, candidate dir link."""
+        with tempfile.TemporaryDirectory() as tmp:
+            real_root = os.path.join(tmp, "real_root")
+            alias_root = os.path.join(tmp, "root_alias")
+            os.makedirs(real_root)
+            make_symlink(real_root, alias_root)
+            make_run(real_root, 2)
+            make_symlink(os.path.join(real_root, "2"),
+                         os.path.join(real_root, "1"))
+            redirected = os.path.join(alias_root, "1", "build", "lib",
                                       "libkm_kernel.so")
             with self.assertRaises(vl.Invalid) as ctx:
-                vl.verify_record(record(1, root, ldd_line(redirected)))
+                vl.verify_record(record(1, alias_root, ldd_line(redirected)))
             self.assertIn("symbolic link", str(ctx.exception))
 
     def test_symlink_file_redirected(self):
-        with tempfile.TemporaryDirectory() as root:
-            lib2 = make_run(root, 2)
-            lib1 = os.path.join(root, "1", "build", "lib", "libkm_kernel.so")
+        """Reproduces on any platform: explicit root alias, library file link."""
+        with tempfile.TemporaryDirectory() as tmp:
+            real_root = os.path.join(tmp, "real_root")
+            alias_root = os.path.join(tmp, "root_alias")
+            os.makedirs(real_root)
+            make_symlink(real_root, alias_root)
+            lib2 = make_run(real_root, 2)
+            lib1 = os.path.join(real_root, "1", "build", "lib",
+                                "libkm_kernel.so")
             os.makedirs(os.path.dirname(lib1))
             make_symlink(lib2, lib1)
+            redirected = os.path.join(alias_root, "1", "build", "lib",
+                                      "libkm_kernel.so")
             with self.assertRaises(vl.Invalid) as ctx:
-                vl.verify_record(record(1, root, ldd_line(lib1)))
+                vl.verify_record(record(1, alias_root, ldd_line(redirected)))
             self.assertIn("symbolic link", str(ctx.exception))
+
+    def test_reverse_alias_rejected(self):
+        """Reaching candidate 1's file through a link at candidate 2 is rejected."""
+        with tempfile.TemporaryDirectory() as tmp:
+            real_root = os.path.join(tmp, "real_root")
+            os.makedirs(real_root)
+            make_run(real_root, 1)
+            make_symlink(os.path.join(real_root, "1"),
+                         os.path.join(real_root, "2"))
+            redirected = os.path.join(real_root, "2", "build", "lib",
+                                      "libkm_kernel.so")
+            with self.assertRaises(vl.Invalid) as ctx:
+                vl.verify_record(record(1, real_root, ldd_line(redirected)))
+            self.assertIn("does not match", str(ctx.exception))
+
+    def test_reverse_alias_via_root_alias_rejected(self):
+        """Same reverse alias, reached through a root alias: still rejected."""
+        with tempfile.TemporaryDirectory() as tmp:
+            real_root = os.path.join(tmp, "real_root")
+            alias_root = os.path.join(tmp, "root_alias")
+            os.makedirs(real_root)
+            make_symlink(real_root, alias_root)
+            make_run(real_root, 1)
+            make_symlink(os.path.join(real_root, "1"),
+                         os.path.join(real_root, "2"))
+            redirected = os.path.join(alias_root, "2", "build", "lib",
+                                      "libkm_kernel.so")
+            with self.assertRaises(vl.Invalid) as ctx:
+                vl.verify_record(record(1, alias_root, ldd_line(redirected)))
+            self.assertIn("does not match", str(ctx.exception))
 
     def test_run_root_not_directory(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -18,6 +18,14 @@ expected library location from the caller-provided trusted run root as
 <run_root>/<candidate>/build/lib/libkm_kernel.so, re-reads the already
 captured ldd text and checks that the library resolves exactly there.
 
+The recorded path is matched strictly by structure: its final four
+segments must be exactly the candidate number followed by the fixed
+suffix build/lib/libkm_kernel.so, and the remaining prefix must resolve
+(with aliases allowed) to the trusted run root. Only the prefix is
+alias-resolved; a reverse alias that reaches the right file through a
+different candidate directory is rejected, because the candidate segment
+must match literally and no component below the root may be a link.
+
 A record is rejected when the library is missing from the text, reported
 as "not found", appears more than once, resolves to a bare library name,
 escapes the run root through `..` segments, refers to another run or
@@ -122,27 +130,27 @@ def verify_record(record):
         raise Invalid("run root is not an accessible directory")
 
     suffix = [str(candidate), LIB_DIR[0], LIB_DIR[1], LIBRARY]
-    components = [root_norm] + [str(p) for p in parts]
-    # The recorded path must stay inside the trusted root and end with the
-    # candidate-bound suffix; both alias and real forms of the root match.
-    if os.path.normcase(os.path.normpath(path)) != os.path.normcase(
-            os.path.normpath(os.path.join(root_norm, *suffix))) and \
-       os.path.normcase(os.path.realpath(path)) != os.path.normcase(
-            os.path.normpath(os.path.join(root_norm, *suffix))):
+    # The last four segments must match the candidate number and the fixed
+    # suffix literally; only the prefix before them is alias-resolved.
+    if len(parts) < len(suffix) or parts[-len(suffix):] != suffix:
+        raise Invalid("resolved path does not match the expected candidate library")
+    prefix_parts = parts[:-len(suffix)]
+    if str(path).startswith("/") or str(path).startswith("\\"):
+        prefix = "/" + "/".join(prefix_parts) if prefix_parts else "/"
+    else:
+        prefix = "/".join(prefix_parts) if prefix_parts else os.curdir
+    if os.path.normcase(os.path.realpath(prefix)) != os.path.normcase(root_norm):
         raise Invalid("resolved path does not match the expected candidate library")
 
-    # No component below the trusted root may be redirected by a symlink.
+    # No component below the trusted root may be redirected by a symlink;
+    # the file must be an accessible regular file at the expected location.
     walk = root_norm
     for name in suffix:
         walk = os.path.join(walk, name)
         if os.path.islink(walk):
             raise Invalid("candidate path is redirected by a symbolic link")
-
-    target = os.path.realpath(path)
-    if not os.path.isfile(target):
+    if not os.path.isfile(walk):
         raise Invalid("library file is not accessible")
-    if target != os.path.join(root_norm, *suffix):
-        raise Invalid("library file does not match the expected candidate path")
     return {
         "candidate": candidate,
         "library": LIBRARY,
