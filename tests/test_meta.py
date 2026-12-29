@@ -9,7 +9,7 @@ from kernelmind.evolution.meta import commit, read, rollback, save, split
 from kernelmind.evolution.policy import decide
 from kernelmind.judge import checks as judge
 from kernelmind.judge.evaluator import measure
-from kernelmind.judge.verify import cases, swap3
+from kernelmind.judge.verify import OOD_CLASSES, cases, check_ood, ood_rows, swap3
 from kernelmind.tasks import reference
 
 
@@ -138,3 +138,47 @@ class Workflow(unittest.TestCase):
         with patch("kernelmind.judge.checks.probe", return_value=False):
             with self.assertRaisesRegex(ValueError, "^private check failed$"):
                 judge.private("stub", "softmax")
+
+
+class OODRows(unittest.TestCase):
+    def test_rmsnorm_ood_rows_pass(self):
+        x, y = ood_rows(42)
+        self.assertEqual(int(np.count_nonzero(x[7])), 1)
+        out = reference("rmsnorm", x, y).astype("f")
+        with patch("kernelmind.judge.verify.subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = out.tobytes()
+            run.return_value.stderr = b""
+            results = []
+            self.assertTrue(check_ood("stub", "rmsnorm", 42, results=results))
+            args = run.call_args[0][0]
+            self.assertEqual(args, ["stub", "8", "512"])
+            self.assertEqual(run.call_args[1]["input"], x.tobytes() + y.tobytes())
+        self.assertEqual([r["cls"] for r in results], list(OOD_CLASSES))
+        self.assertTrue(all(r["failures"] == 0 for r in results))
+
+    def test_rmsnorm_ood_fixed_scale_rejected(self):
+        x, _ = ood_rows(42)
+        coef = 1.0 / np.sqrt((x.astype("float64") ** 2).mean() + 1e-5)
+        fake = (x.astype("float64") * coef).astype("f")
+        with patch("kernelmind.judge.verify.subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = fake.tobytes()
+            run.return_value.stderr = b""
+            with self.assertRaisesRegex(ValueError, "epsilon"):
+                check_ood("stub", "rmsnorm", 42)
+
+    def test_rmsnorm_ood_cpu_end_to_end(self):
+        from kernelmind.backends.ascend.codegen import generate
+        from kernelmind.backends.build import build
+        from kernelmind.tasks import REGISTRY
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "kernel.cpp").write_text(
+                generate("rmsnorm", REGISTRY["rmsnorm"].baseline)
+            )
+            exe = build(root, "cpu")
+            results = []
+            self.assertTrue(check_ood(exe, "rmsnorm", results=results))
+            self.assertEqual(len(results), len(OOD_CLASSES))
+            self.assertTrue(all(r["failures"] == 0 for r in results))
