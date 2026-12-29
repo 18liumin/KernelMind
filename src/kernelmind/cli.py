@@ -6,6 +6,7 @@ import sys
 from importlib import import_module
 
 COMMANDS = {
+    "npu-run": ("bridge.runner", "Lease one device and execute a trusted command"),
     "submit": ("workflows.submit", "Evaluate trusted kernel.cpp against a baseline"),
     "inspect-kda": ("inspect_kda", "Read an upstream task.toml without running task code"),
     "doctor": ("backends.doctor", "Check CPU or Ascend prerequisites"),

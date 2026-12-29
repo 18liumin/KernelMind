@@ -1,6 +1,6 @@
 # KernelMind 开发与交接
 
-先读 README.md 和 docs/README.md，设备工作另读 docs/NPU_HANDOFF.md 与 docs/UPSTREAM.md。此仓库独立实现，不是 NVIDIA KDA 的源码分支。不能把 CPU 模拟和历史看板当作 NPU 证据。
+先读 README.md 和 docs/README.md，设备工作另读 docs/NPU_HANDOFF.md 、docs/BRIDGE.md 与 docs/UPSTREAM.md。此仓库独立实现，不是 NVIDIA KDA 的源码分支。不能把 CPU 模拟和历史看板当作 NPU 证据。
 
 - 开发安装使用 python -m pip install -e .，测试用 python -m unittest discover -s tests -v。执行 kernelmind check 复测基线。通过 kernelmind --help 查看入口。
 - 任务定义在 tasks/，调度在 src/kernelmind/workflows/，验收在 src/kernelmind/judge/，设备模板在 runtimes/ascend/。修改源文件后重新编译，不修改 runs 中生成的副本。

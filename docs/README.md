@@ -5,7 +5,7 @@
 |第一次运行|[安装与快速开始](../README.md) → [任务契约与源码评测](TASKS.md)|
 |优化已有算子|[调度与复测](TEAM.md) → [自有负载与评测边界](KDA.md)|
 |研究经验迁移|[跨任务技能](SKILLS.md) → [搜索策略对照和回滚](META.md)|
-|接入昇腾|[上游迁移方案](UPSTREAM.md) → [真机调试](NPU_HANDOFF.md)|
+|接入昇腾|[上游迁移方案](UPSTREAM.md) → [KDA 执行接口](BRIDGE.md) → [真机调试](NPU_HANDOFF.md)|
 |开发和验收|[模块与实验格式](DESIGN.md) → [测试证据](VALIDATION.md)|
 
 ## 从早期脚本迁移

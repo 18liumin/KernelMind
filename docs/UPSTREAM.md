@@ -2,7 +2,7 @@
 
 ## 技术选择
 
-以 [NVlabs/KDA 的公开提交 0fdb470](https://github.com/NVlabs/kda/tree/0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce) 为比较基准。保留独立的 KernelMind 设备运行和验收接口。若后续需要直接复用上游编排，先做外部适配器验证一个完整任务，再决定哪些改动值得长期维护在 fork 中。当前没有引入 KDA 源码或运行依赖。
+以 [NVlabs/KDA 的公开提交 0fdb470](https://github.com/NVlabs/kda/tree/0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce) 为比较基准。保留独立的 KernelMind 设备运行和验收接口。[可选适配器](BRIDGE.md) 已用上游 ExecRequest 调用 Add 的本地评测。常规安装不依赖 KDA。
 
 [上游自定义示例](https://github.com/NVlabs/kda/tree/0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce/examples/custom_task_example/score_topk_selector) 使用 task.toml 关联工作区和 eval.py。下面命令只解析元数据，不导入上游脚本。
 
@@ -18,7 +18,7 @@ kernelmind inspect-kda /path/to/kda/examples/custom_task_example/score_topk_sele
 |---|---|---|
 |任务包与代表性输入|独立参考、基线、输入摘要和容差|本地已实现，尚无上游任务自动转换|
 |工作流与 agent skills|沿用计划、提交、复测分离原则，替换硬件知识|已有本地工作流，上游 launcher 尚未接入|
-|gpu-run 和设备锁|实现 NPU 卡租约、进程超时与清理、并行隔离|待开发，当前单进程串行计时|
+|gpu-run 和设备锁|实现 NPU 卡租约、进程超时与清理、并行隔离|同机协作锁和超时清理已在 CPU 验证，未隔离物理设备|
 |CUDA 构建和运行|CANN、Ascend C、ACL 和 CMake|源码已接入，待真机验证|
 |计时与 profiler|设备事件、msprof、同卡交错复测|当前只做主机同步计时及手动指标导入|
 |独立 judge|只读任务、独立账户或容器、私有数据和评分账本|逻辑已分层，无安全沙箱|
@@ -33,7 +33,7 @@ kernelmind inspect-kda /path/to/kda/examples/custom_task_example/score_topk_sele
 
 ## 上游代码审查清单
 
-以本文固定提交为准，适配前先检查三个接口。当前系统尚未实现下列 KDA 插件。
+以本文固定提交为准，升级时复核以下三个接口。当前仅对接第一个接口，租约由本地管理。
 
 1. [GpuExecutor 协议](https://github.com/NVlabs/kda/blob/0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce/src/kda/backends/executor.py) 负责异步执行。适配器应保持 capacity、runtime_identity、execute、aclose 的语义，设备服务管理卡号、工作目录、超时和日志。缓存键纳入 SoC、CANN 版本、设备运行时与编译参数。
 2. [设备租约](https://github.com/NVlabs/kda/blob/0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce/src/kda/judge/gpu_lease.py) 读取 CUDA_VISIBLE_DEVICES 并使用 NVML。昇腾实现要按本机可见设备和授权卡分配，支持进程退出后回收。用两次同卡并发请求验证串行化，再验证异常回收。

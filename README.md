@@ -29,6 +29,7 @@ kernelmind run softmax --budget 4 --confirm
 |提交可信 C++ 源文件|`kernelmind submit add examples/source-add/kernel.cpp --confirm`|
 |用 Codex 生成计算计划|`kernelmind generate softmax --agent codex`，需要已登录的 Codex CLI|
 |扩展自己的任务|[自定义任务和源码接口](docs/TASKS.md)|
+|用 KDA 执行提交|[设备租约和执行接口](docs/BRIDGE.md)|
 |接手 NPU 调试|[设备验收手册](docs/NPU_HANDOFF.md)|
 |评估 NVIDIA 上游迁移成本|[KDA 与昇腾的边界](docs/UPSTREAM.md)|
 

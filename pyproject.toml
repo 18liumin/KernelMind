@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kernelmind"
-version = "1.1.0"
+version = "1.2.0"
 description = "Task-driven Ascend C experiments with a local CPU simulation backend"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -12,6 +12,7 @@ dependencies = ["numpy>=1.21", "tomli>=2; python_version < '3.11'"]
 
 [project.scripts]
 kernelmind = "kernelmind.cli:main"
+npu-run = "kernelmind.bridge.runner:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/kernelmind"]
