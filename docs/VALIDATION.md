@@ -1,5 +1,9 @@
 # 验证记录
 
+## CPU 隔离预检原型
+
+macOS、Python 3.13、完整 KDA 与 Ascend C 补丁下共 53 项，52 项通过，未配置 Docker 镜像的 test_real_docker 跳过。验证了输出上限、超时、缺少 Docker 时拒绝执行、提案摘要、模拟容器清理和伪造结果拒绝。真实 Docker 和 NPU 隔离仍未验收。复测见 [CPU 容器手册](SANDBOX.md)。
+
 ## 910B4 修复集成
 
 合并 5c2475a 和 2d5fc84 后，在 macOS、Python 3.13、完整 KDA 与 Ascend C 补丁下通过 47 项测试和五个 CPU 基线。四项新增用例覆盖构建参数与库路径、CANN 目录发现、RMSNorm 转换和错误库拒绝。使用模拟 CANN 目录通过 CMake 配置，ldd 使用测试替身。设备首验见 [NPU_RESULTS.md](NPU_RESULTS.md)，本次修改仍需在 Linux 昇腾主机复测。

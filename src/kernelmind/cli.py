@@ -6,6 +6,7 @@ import sys
 from importlib import import_module
 
 COMMANDS = {
+    "sandbox": ("workflows.sandbox", "Check proposal correctness in a local CPU container"),
     "propose": ("workflows.propose", "Save an unexecuted Ascend C proposal for review"),
     "loop": ("workflows.loop", "Explore schedules in fresh KDA workspaces"),
     "stage-kda": ("bridge.cell", "Prepare an Ascend C workspace with KDA"),

@@ -107,13 +107,18 @@ def stress(exe, name):
             raise ValueError("capture mismatch at index " + str(i))
 
 
-def private(exe, name):
+def private_cases():
     rng = np.random.default_rng(int(_TOKEN, 16))
+    for n in (64, 512):
+        x = rng.uniform(-1, 1, (9, n)) * np.geomspace(0.0001, 5, 9)[:, None]
+        x[rng.random(x.shape) < 0.35] = 0
+        yield x.astype("f"), rng.normal(size=x.shape).astype("f")
+
+
+def private(exe, name):
     try:
-        for n in (64, 512):
-            x = rng.uniform(-1, 1, (9, n)) * np.geomspace(0.0001, 5, 9)[:, None]
-            x[rng.random(x.shape) < 0.35] = 0
-            if not probe(exe, name, x.astype("f"), rng.normal(size=x.shape).astype("f")):
+        for x, y in private_cases():
+            if not probe(exe, name, x, y):
                 raise ValueError()
     except (ValueError, OSError, subprocess.SubprocessError):
         raise ValueError("private check failed") from None

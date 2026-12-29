@@ -6,6 +6,7 @@
 |优化已有算子|[调度与复测](TEAM.md) → [连续搜索与恢复](TEAM.md#用-kda-工作区连续搜索) → [自有负载与评测边界](KDA.md)|
 |研究经验迁移|[跨任务技能](SKILLS.md) → [搜索策略对照和回滚](META.md)|
 |接入昇腾|[上游迁移方案](UPSTREAM.md) → [KDA 执行接口](BRIDGE.md) → [真机调试](NPU_HANDOFF.md)|
+|隔离评测与协作|[CPU 容器验收](SANDBOX.md) → [复测交接模板](../.github/ISSUE_TEMPLATE/device-validation.md)|
 |接手下一阶段开发|[v1.5 任务、依赖与验收](NEXT.md)|
 |开发和验收|[模块与实验格式](DESIGN.md) → [测试证据](VALIDATION.md)|
 
