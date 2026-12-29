@@ -6,6 +6,7 @@ import sys
 from importlib import import_module
 
 COMMANDS = {
+    "loop": ("workflows.loop", "Explore schedules in fresh KDA workspaces"),
     "stage-kda": ("bridge.cell", "Prepare an Ascend C workspace with KDA"),
     "npu-run": ("bridge.runner", "Lease one device and execute a trusted command"),
     "submit": ("workflows.submit", "Evaluate trusted kernel.cpp against a baseline"),

@@ -34,3 +34,23 @@ kernelmind dashboard "$D"
 --confirm 在搜索结束后比较合格基线与最快非基线候选，即使基线首轮最快也执行。需至少两者通过，否则报错。每个宽度分别交替执行 AB、BA、AB、BA、AB，每次取七批耗时的中位数，五组比值均为基线除以候选。每个宽度要求中位比值至少 1.03 且至少胜四组，四个宽度都满足才将 confirmation.accepted 设为 true。该阈值属于工程筛选，不代表统计显著性。复测额外启动 40 个进程，不占候选预算。CPU 为串行模拟，Ascend 为含主机同步的时延。
 
 state.json 的 confirmation.widths 含原始配对和次序。best.json 始终表示 512 首轮最低时延，不能直接当作确认通过。复测不通过不改变搜索程序的成功退出码。自动化应显式检查 confirmation.accepted。新增候选会清除旧复测，续跑需再次提供 --confirm。旧版本代码指纹不兼容，跨版本用 --replay 验证单个方案，重新搜索时用 --plan 加载计算步骤。
+
+## 用 KDA 工作区连续搜索
+
+先按 [工作区准备](BRIDGE.md#让-agent-从-kda-工作区开始)安装完整 KDA 与 Ascend C 补丁。使用 Python 3.13，控制端和评测端共用解释器。以下示例从项目根目录执行，无需提前创建工作区。
+
+```bash
+export PYTHONPATH="$PWD/src:$PWD/.upstream/ascend-kda/src"
+python -m kernelmind loop add runs/add-loop --cpu --budget 2 --jobs 2
+python -m kernelmind loop add runs/add-loop --cpu --budget 3 --resume
+```
+
+第一条实验命令把候选分成两组，并行提出两个方案。第二条只增加一个候选。预算是累计评测数，最多走完去重后的调度空间。每次评测创建独立的 KDA Git 工作区，串行申请同一逻辑卡，重新编译基线与候选。每轮都保留源码和原始评测数据，长跑前检查磁盘空间。
+
+**提案方式**　默认 offline，从已通过精度测试、最差宽度加速比最高的方案附近选择未试过的调度。可调整分核数、行分配、归约方法和冗余输入搬运。显式传 --agent codex 会调用已登录的 Codex CLI，可能产生费用。每个提案开启独立临时会话，传入任务契约、候选菜单、基线瓶颈分类和最近八条结果摘要。模型仅返回编号，源码由本地生成。--jobs 范围为 1 到 8，只并行提案。该流程未启动上游 cellctl，也不自动执行模型编写的任意源码。
+
+**恢复与诊断**　loop.json 的 pending 保存待评测编号，history 保存已完成项。候选编译或精度失败会被记录，下一轮继续。基线失败、模型返回非法编号或评测中断时先查看终端和对应 candidate 目录，排除问题后用原命令加 --resume。中断的候选会在新目录重跑。保持任务、代码版本、后端、设备、模型和负载一致。更换实验条件时新建目录。不要并发写同一实验。
+
+**判读结果**　退出码 0 表示至少一个候选完成正确性检查和计时。只有宽度 64、128、256、512 各自五轮复测至少赢四轮、加速比中位数均达到 1.03，候选才有资格成为 winner。按四个中位数的最小值排名。winner 为 null 表示没有确认加速。按 history 中对应的 directory 查找 cell/repo/solution/kernel.cpp 和 submit-*/submission.json。CPU 结果仅用于流程验证。
+
+**切换到真机**　先完成 [真机预检](NPU_HANDOFF.md)，设置单个 KM_DEVICE，去掉 --cpu，使用新目录。loop 自带租约，不要外套 npu-run。可用 --profile 传入上文的归一化基线 JSON，续跑时重复提供。带宽受限时离线提案优先考虑省略无用输入搬运。仅把瓶颈分类传给模型，不传报告路径或私有用例。尚未自动调用 msprof。工作区和评测器在同一账户下运行，不提供安全沙箱。
