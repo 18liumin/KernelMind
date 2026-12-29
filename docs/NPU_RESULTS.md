@@ -98,3 +98,9 @@ ReduceSum 8×512 七批主机同步计时中位数为单核 106.0983 µs、四�
 [设备端报告](https://github.com/18liumin/KernelMind/issues/7#issuecomment-8188398353)记录 Python 3.11 使用 0fdb470 精简协议在 910B4 上执行 Add。直接提交通过。桥接正例、Sub 负例、再次正例退出码依次为 0、1、0，负例在 verify 被拒绝，下一次同卡租约成功。主线在独立工作区复跑四项本地协议测试通过，[四次提交摘要](https://github.com/18liumin/KernelMind/issues/7#issuecomment-8189750841)与主线复算一致，三次正例匹配仓库 Add，负例匹配仅将 Add 改为 Sub 的副本，四次均为 ascend 后端。
 
 示例为双核，生成基线为单核。直接提交未确认加速，桥接两次确认加速，本次不推断性能差异与桥接有关。未覆盖完整 KDA 工作区或模型生成源码。
+
+## 0098a67 · 完整 KDA 工作区的 Add 功能验证
+
+[设备端报告](https://github.com/18liumin/KernelMind/issues/8#issuecomment-8190292057)使用 910B4、CANN 8.5.0 和固定 KDA 0fdb470，应用 Ascend C 与 Python 3.11 补丁。控制端和 worker 为同一个 Python 3.11.6 解释器启动的不同进程。六项 KDA 测试通过。工作区桥接提交和直接提交均在 ascend 后端通过精度，均未确认加速。主线在独立工作区重新生成单核 Add，核对公开契约和源码摘要与两次提交一致，公开目录没有评测入口。
+
+本轮验证范围为任务加载、工作区创建和脚本提交。未验证设备端两个不同 Python 环境、上游完整 launcher 或安全隔离。
