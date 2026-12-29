@@ -26,6 +26,7 @@ kernelmind run softmax --budget 4 --confirm
 |---|---|
 |查看任务和误差标准|`kernelmind tasks show rmsnorm`|
 |检查五个基线|`kernelmind check`|
+|生成待审阅的完整源码|[propose 使用手册](docs/TASKS.md#生成待审阅源码)|
 |提交可信 C++ 源文件|`kernelmind submit add examples/source-add/kernel.cpp --confirm`|
 |用 Codex 生成计算计划|`kernelmind generate softmax --agent codex`，需要已登录的 Codex CLI|
 |扩展自己的任务|[自定义任务和源码接口](docs/TASKS.md)|
