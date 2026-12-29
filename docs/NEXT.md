@@ -75,3 +75,9 @@ python -m unittest discover -s tests -v
 ### RMSNorm 混合尺度检查
 
 用 `kernelmind.judge.verify.check_ood(exe, "rmsnorm", seed=0, results=rows)` 收集八行误差，调用前设 `rows = []`。此项仍需显式调用，默认计时未变。[验收记录](NPU_RESULTS.md#rmsnorm-混合尺度回归)。
+
+### RMSNorm 严格模式
+
+从 46fb549 起，`kernelmind run rmsnorm --strict --budget 1 --jobs 1` 会在计时前依次执行上述两项检查。续跑时重复传入 `--strict`，切换模式需新建实验。旧状态缺少该字段时按普通模式处理。仅使用支持三轮协议的 runner。
+
+主线在 macOS 上验证了从预算 1 续跑至 2，每个候选均留下 3 轮换输入和 8 行混合尺度记录。省略严格选项的续跑以状态码 2 退出，状态文件逐字节不变。全套 123 项中通过 116 项，跳过 7 项。下一步在 910B4 上复现联合流程，单项真机结果见 [NPU_RESULTS](NPU_RESULTS.md)。
