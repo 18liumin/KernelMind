@@ -33,6 +33,7 @@ def resume_state(strict):
         replay=None,
         strict=strict,
         seed=3,
+        repeats=1,
         plan=REGISTRY["rmsnorm"].baseline,
         contract=judge.contract("rmsnorm"),
         captures=judge.manifest("rmsnorm"),
@@ -81,15 +82,17 @@ class StrictCli(unittest.TestCase):
                 ["rmsnorm", "--resume", str(root), "--budget", "1",
                  "--backend", "cpu", "--repeats", "1", "--strict"]
             )
-            self.assertNotIn("strict", p.stderr)
+            self.assertEqual(p.returncode, 0, p.stderr)
             state = json.loads((root / "state.json").read_text())
             self.assertTrue(state["strict"])
-            if state["rows"]:
-                row = state["rows"][0]
-                self.assertIn(row["stage"], ("passed", "strict_swap3", "strict_ood"))
-                if row["stage"] == "passed":
-                    self.assertIn("strict_swap3", row)
-                    self.assertIn("strict_ood", row)
+            self.assertEqual(len(state["rows"]), 1)
+            row = state["rows"][0]
+            self.assertEqual(row["stage"], "passed")
+            self.assertGreater(row["us"], 0)
+            self.assertEqual([r["round"] for r in row["strict_swap3"]], [0, 1, 2])
+            self.assertTrue(all(r["failures"] == 0 for r in row["strict_swap3"]))
+            self.assertEqual(len(row["strict_ood"]), 8)
+            self.assertTrue(all(r["failures"] == 0 for r in row["strict_ood"]))
 
     def test_resume_legacy_without_strict_key_plain_allowed(self):
         with tempfile.TemporaryDirectory() as d:
@@ -101,7 +104,11 @@ class StrictCli(unittest.TestCase):
                 ["rmsnorm", "--resume", str(root), "--budget", "1",
                  "--backend", "cpu", "--repeats", "1"]
             )
-            self.assertNotIn("strict", p.stderr)
+            self.assertEqual(p.returncode, 0, p.stderr)
             state = json.loads((root / "state.json").read_text())
-            for row in state.get("rows", []):
-                self.assertNotIn("strict_swap3", row)
+            self.assertEqual(len(state["rows"]), 1)
+            row = state["rows"][0]
+            self.assertEqual(row["stage"], "passed")
+            self.assertGreater(row["us"], 0)
+            self.assertNotIn("strict_swap3", row)
+            self.assertNotIn("strict_ood", row)
