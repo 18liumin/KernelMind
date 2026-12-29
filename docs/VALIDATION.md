@@ -101,3 +101,12 @@ demo 为只读示例，不对其续跑。包内不含编译产物、凭据或历
 **CLI 回归测试**：`tests/test_cli_strict.py` 4 项——非 rmsnorm `--strict` 参数期拒绝且无目录创建；三种不匹配续跑（普通→严格、严格→普通、旧缺键→严格）拒绝且原 state 逐字节不变；严格→严格续跑放行并真实执行（行含 strict_swap3/strict_ood 或 passed）；旧缺键普通续跑放行。另有端到端复现：先 `run rmsnorm --budget 1 --repeats 1` 再 `--resume --strict` 被拒、state 不变；`run add --strict` 参数期拒绝。
 
 **续跑用法**：续跑须重复原 `--strict` 设置；切换严格模式（含旧无键实验引入严格）请新开实验目录，避免旧候选未经严格校验进入严格排名。全套 123 项、116 项通过、7 项跳过（通过数已扣除跳过项）。
+
+
+## 2026-12-30 · v1.9 · 离线解析 msprof op_summary（单设备单流 km_op）
+
+按主线 Issue #25 意见新增 `tools/parse_op_summary.py`：仅用标准库离线读取已导出的 msprof op_summary CSV，不执行任何程序、不重跑采集、不触碰在线判定与计时排名。限定单设备、单流、固定目标算子 km_op（Op Name/OP Type）与 AI_VECTOR_CORE（Task Type）；必列列名与单位严格匹配（`Device_id`、`Task ID`、`Stream ID`、`Op Name`、`OP Type`、`Task Type`、`Task Start Time(us)`、`Task Duration(us)`），缺列或单位被改名即拒绝；Task Start Time(us) 按数值排序且须唯一无歧义，Task Duration(us) 须为有限正值；任务总数必须等于 7×repeats+2（预热 1 次 + 7×repeats 次计时 + 换输入 1 次），按首尾去除预热与换输入后对剩余 Task Duration(us) 输出中位数与有效数量。
+
+用法：`python tools/parse_op_summary.py <op_summary.csv> --repeats 10`。成功输出单行脱敏 JSON，如 `{"repeats": 10, "task_count": 72, "valid_count": 70, "median_duration_us": 97.702}`；失败输出固定原因并退出码 1（cannot read csv / missing columns / unit mismatch / empty csv / unexpected op / multiple devices / mixed stream / duplicate or ambiguous start time / non-finite value / invalid number / non-positive duration / unexpected task count），错误输出不回显输入文件中的任何数值或路径。
+
+`tests/test_parse_op_summary.py` 23 项合成乱序数据测试覆盖正常分支（repeats 10/3 乱序精确中位数与有效数断言、字段空白填充容差、逆序等价）与全部拒绝分支（缺列、单位改名、空文件、不可读、非目标算子名/算子类型/任务类型、多设备、混流、重复开始时间、非有限开始时间或时长、非法数值、非正时长、数量过少/过多）及 CLI 行为（成功退出 0、失败退出 1 且输出脱敏、缺 `--repeats` 拒绝）。全套 146 项、139 项通过、7 项跳过（通过数已扣除跳过项）。设备端回放 #24 两个留存 op_summary：各 72 任务、有效 70、中位 97.702 与 25.3205 µs，与 #24 回执一致；原始 CSV 仅保留在设备端。
