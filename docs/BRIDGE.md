@@ -55,13 +55,23 @@ python tools/kda_submit.py add examples/source-add/kernel.cpp --devices "$KM_DEV
 
 ## 让 Agent 从 KDA 工作区开始
 
-使用 Python 3.13、Git 和上文固定提交的完整源码。仅执行协议的精简目录缺少任务加载器。以下命令从仓库根执行，第一组命令只需执行一次。它建立独立的本地副本，给 KDA 的语言白名单和提示模板新增 ascendc，原始 checkout 保持不变。
+使用 Python 3.13 或下述兼容模式的 Python 3.11、Git 和上文固定提交的完整源码。仅执行协议的精简目录缺少任务加载器。以下命令从仓库根执行，第一组命令只需执行一次。它建立独立的本地副本，给 KDA 的语言白名单和提示模板新增 ascendc，原始 checkout 保持不变。
 
 ```bash
 git clone --local .upstream/kda .upstream/ascend-kda
 git -C .upstream/ascend-kda checkout --detach 0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce
 git -C .upstream/ascend-kda apply --check "$PWD/tools/ascendc.patch"
 git -C .upstream/ascend-kda apply "$PWD/tools/ascendc.patch"
+```
+
+Python 3.11 设备可在上述独立副本中继续应用一次兼容补丁。它只将 RuntimeSpec.language_images 的空只读映射改为按实例创建，保留只读语义，无需联网或更改系统 Python。仅验证本项目使用的接口，不代表完整上游应用支持 Python 3.11。已有精简协议路径时，请用这里的 PYTHONPATH 替换。
+
+```bash
+git -C .upstream/ascend-kda apply --check "$PWD/tools/kda-py311.patch"
+git -C .upstream/ascend-kda apply "$PWD/tools/kda-py311.patch"
+export PYTHONPATH="$PWD/src:$PWD/.upstream/ascend-kda/src"
+python3 -c 'from kda.tasks import Task; from kernelmind.bridge.kda import AscendExecutor'
+python3 -m unittest discover -s tests -p 'test_kda*.py' -v
 ```
 
 每次新开终端重新设置 PYTHONPATH。生成工作区时选用尚不存在的目录，避免覆盖 Agent 已写的候选。

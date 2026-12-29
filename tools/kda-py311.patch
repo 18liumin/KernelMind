@@ -1,0 +1,14 @@
+diff --git a/src/kda/tasks/spec.py b/src/kda/tasks/spec.py
+index a8a2275..e4bb14b 100644
+--- a/src/kda/tasks/spec.py
++++ b/src/kda/tasks/spec.py
+@@ -6,3 +6,3 @@ from __future__ import annotations
+ from collections.abc import Mapping
+-from dataclasses import dataclass
++from dataclasses import dataclass, field
+ from pathlib import Path
+@@ -52,3 +52,3 @@ class RuntimeSpec:
+     default_image: str = KDA_RUNTIME_IMAGE
+-    language_images: Mapping[str, str] = MappingProxyType({})
++    language_images: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+     agent_image: str | None = None

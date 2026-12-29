@@ -1,5 +1,9 @@
 # 验证记录
 
+## Python 3.11 工作区兼容性
+
+固定 KDA 0fdb470 加载 Ascend C 和 Python 3.11 两个补丁后，在独立目录运行六项 KDA 集成测试均通过。另行执行 stage-kda add 及 --cell 提交，独立 Python 3.11 CPU worker 基线与候选均通过。设备验收见 [#8](https://github.com/18liumin/KernelMind/issues/8)。
+
 ## CPU 隔离预检原型
 
 macOS、Python 3.13、完整 KDA 与 Ascend C 补丁下共 53 项，52 项通过，未配置 Docker 镜像的 test_real_docker 跳过。验证了输出上限、超时、缺少 Docker 时拒绝执行、提案摘要、模拟容器清理和伪造结果拒绝。真实 Docker 和 NPU 隔离仍未验收。复测见 [CPU 容器手册](SANDBOX.md)。
