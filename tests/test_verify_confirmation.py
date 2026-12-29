@@ -2,7 +2,9 @@
 
 Covers: normal accepted case, normal loss, missing pair, missing field,
 wrong order, wrong candidate, non-finite value, forged statistics,
-contradictory overall verdict, extra width and output desensitization.
+contradictory overall verdict, extra width, candidate consistency, boolean
+masquerades, malformed structures, numeric overflow, statistics recomputed
+from raw timings and output desensitization.
 """
 import contextlib
 import io
@@ -113,6 +115,66 @@ def extra_width(doc):
     doc["widths"]["1024"] = dict(doc["widths"]["64"])
 
 
+def width_challenger_mismatch(doc):
+    doc["widths"]["64"]["challenger"] = 999
+
+
+def missing_overall_accepted(doc):
+    del doc["accepted"]
+
+
+def bool_in_order(doc):
+    doc["widths"]["512"]["pairs"][0]["order"] = [True, 2]
+
+
+def bool_in_wins(doc):
+    doc["widths"]["256"]["wins"] = True
+
+
+def bool_in_median(doc):
+    doc["widths"]["128"]["median_ratio"] = True
+
+
+def null_pairs(doc):
+    doc["widths"]["64"]["pairs"] = [None] * 5
+
+
+def null_width(doc):
+    doc["widths"]["128"] = None
+
+
+def overflowing_timing(doc):
+    doc["widths"]["256"]["pairs"][2]["winner_us"] = 5e-324
+
+
+def threshold_forgery(doc):
+    """Times below 1.03 but stored ratio pinned exactly at the threshold."""
+    for name in WIDTHS:
+        width = doc["widths"][name]
+        for p in width["pairs"]:
+            p["baseline_us"] = 1.0299999999
+            p["winner_us"] = 1.0
+            p["ratio"] = 1.03
+        width["median_ratio"] = 1.03
+        width["wins"] = 5
+        width["accepted"] = True
+    doc["accepted"] = True
+
+
+def honest_threshold_miss(doc):
+    """Times below 1.03 with honestly recomputed stored statistics."""
+    for name in WIDTHS:
+        width = doc["widths"][name]
+        for p in width["pairs"]:
+            p["baseline_us"] = 1.0299999999
+            p["winner_us"] = 1.0
+            p["ratio"] = 1.0299999999
+        width["median_ratio"] = 1.0299999999
+        width["wins"] = 5
+        width["accepted"] = False
+    doc["accepted"] = False
+
+
 class VerifyConfirmation(unittest.TestCase):
     def test_normal_accept(self):
         result = vc.verify(make())
@@ -178,6 +240,49 @@ class VerifyConfirmation(unittest.TestCase):
         with self.assertRaises(vc.Invalid):
             vc.verify(make(mutate=extra_width))
 
+    def test_width_challenger_mismatch(self):
+        with self.assertRaises(vc.Invalid):
+            vc.verify(make(mutate=width_challenger_mismatch))
+
+    def test_missing_overall_accepted(self):
+        with self.assertRaises(vc.Invalid):
+            vc.verify(make(mutate=missing_overall_accepted))
+
+    def test_bool_in_order(self):
+        with self.assertRaises(vc.Invalid):
+            vc.verify(make(mutate=bool_in_order))
+
+    def test_bool_in_wins(self):
+        with self.assertRaises(vc.Invalid):
+            vc.verify(make(mutate=bool_in_wins))
+
+    def test_bool_in_median(self):
+        with self.assertRaises(vc.Invalid):
+            vc.verify(make(mutate=bool_in_median))
+
+    def test_null_pairs(self):
+        with self.assertRaises(vc.Invalid):
+            vc.verify(make(mutate=null_pairs))
+
+    def test_null_width(self):
+        with self.assertRaises(vc.Invalid):
+            vc.verify(make(mutate=null_width))
+
+    def test_overflowing_timing(self):
+        with self.assertRaises(vc.Invalid):
+            vc.verify(make(mutate=overflowing_timing))
+
+    def test_stats_recomputed_from_timings(self):
+        # Forged stored stats at the acceptance threshold must be rejected.
+        with self.assertRaises(vc.Invalid):
+            vc.verify(make(mutate=threshold_forgery))
+        # Honestly stored statistics below the threshold re-verify as a loss.
+        result = vc.verify(make(mutate=honest_threshold_miss))
+        self.assertEqual(result["verdict"], "ok")
+        self.assertFalse(result["accepted"])
+        for name in WIDTHS:
+            self.assertFalse(result["widths"][name]["accepted"])
+
     def test_desensitized_output(self):
         allowed = {
             "baseline",
@@ -191,29 +296,36 @@ class VerifyConfirmation(unittest.TestCase):
             "median_ratio",
             "wins",
         }
-        good = make()
-        bad = make(mutate=forged_median)
+        docs = {
+            "ok": make(),
+            "bad_null_pairs": make(mutate=null_pairs),
+            "bad_forged_median": make(mutate=forged_median),
+        }
         with tempfile.TemporaryDirectory() as tmp:
-            secret_paths = []
-            for label, doc in (("ok", good), ("bad", bad)):
+            paths = []
+            for label, doc in docs.items():
                 path = os.path.join(tmp, "secret_%s_dir.json" % label)
                 with open(path, "w", encoding="utf-8") as handle:
                     json.dump(doc, handle)
-                secret_paths.append(path)
+                paths.append(path)
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                code = vc.main(secret_paths)
+                code = vc.main(paths)
             self.assertEqual(code, 1)
             text = out.getvalue()
             self.assertNotIn(tmp, text)
-            for path in secret_paths:
+            for path in paths:
                 self.assertNotIn(path, text)
                 self.assertNotIn(os.path.basename(path), text)
-            for line in text.strip().splitlines():
+            lines = text.strip().splitlines()
+            self.assertEqual(len(lines), len(paths))
+            verdicts = []
+            for line in lines:
                 payload = json.loads(line)
                 self.assertTrue(set(payload) <= allowed)
-                if payload.get("verdict") == "ok":
-                    self.assertTrue(payload["accepted"])
+                verdicts.append(payload.get("verdict"))
+            # A malformed file must not abort the batch.
+            self.assertEqual(verdicts, ["ok", "invalid", "invalid"])
 
 
 if __name__ == "__main__":
