@@ -22,10 +22,17 @@ def build(d, backend):
             ]
         ]
     else:
-        commands = [["cmake", "-S", ".", "-B", "build"], ["cmake", "--build", "build"]]
+        commands = [["cmake", "-S", ".", "-B", "build", "-DCMAKE_BUILD_TYPE=Release"], ["cmake", "--build", "build"]]
     with (d / "build.log").open("w") as log:
         for cmd in commands:
             subprocess.run(
                 cmd, cwd=d, stdout=log, stderr=subprocess.STDOUT, timeout=240, check=True
+            )
+    if backend != "cpu":
+        libdir = str(d / "build" / "lib")
+        lp = os.environ.get("LD_LIBRARY_PATH", "")
+        if libdir not in lp.split(os.pathsep):
+            os.environ["LD_LIBRARY_PATH"] = (
+                libdir + os.pathsep + lp if lp else libdir
             )
     return d / ("run_kernel" if backend == "cpu" else "build/run_kernel")

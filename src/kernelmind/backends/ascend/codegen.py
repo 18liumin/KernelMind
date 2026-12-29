@@ -90,7 +90,7 @@ def generate(name, plan, blocks=1, layout="stride", reduction="kahan", skip_y=Fa
             )
             if reduction == "plain" and op != "max":
                 update = f"{acc} += t;"
-            val = acc + "/float(n)" if op == "mean" else acc
+            val = acc + "/float(int(n))" if op == "mean" else acc
             code = f"""float {acc} = {init}; float corr{i} = 0.0f;
         for (uint32_t j=0; j<n; ++j) {{
             float t = {a}.GetValue(j);
