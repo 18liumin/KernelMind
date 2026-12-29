@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kernelmind"
-version = "1.2.0"
+version = "1.3.0"
 description = "Task-driven Ascend C experiments with a local CPU simulation backend"
 readme = "README.md"
 requires-python = ">=3.8"

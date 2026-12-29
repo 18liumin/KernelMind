@@ -14,7 +14,7 @@ from kernelmind.records import fingerprint, save
 from kernelmind.tasks import TASKS
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("task", choices=TASKS)
     parser.add_argument("source", type=Path, help="trusted kernel.cpp; runs with local permissions")
@@ -22,7 +22,7 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output", type=Path, default=ROOT / "runs")
     parser.add_argument("--confirm", action="store_true")
-    a = parser.parse_args()
+    a = parser.parse_args(argv)
     if not inspect(a.backend)["ready"] or a.seed < 0:
         parser.error("check backend prerequisites and nonnegative seed")
     source = a.source.read_text()

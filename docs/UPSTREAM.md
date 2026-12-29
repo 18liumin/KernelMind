@@ -16,7 +16,7 @@ kernelmind inspect-kda /path/to/kda/examples/custom_task_example/score_topk_sele
 
 |上游职责|昇腾路径|状态|
 |---|---|---|
-|任务包与代表性输入|独立参考、基线、输入摘要和容差|本地已实现，尚无上游任务自动转换|
+|任务包与代表性输入|独立参考、基线、输入摘要和容差|本地 FP32 任务可导出到 KDA，尚不支持反向转换|
 |工作流与 agent skills|沿用计划、提交、复测分离原则，替换硬件知识|已有本地工作流，上游 launcher 尚未接入|
 |gpu-run 和设备锁|实现 NPU 卡租约、进程超时与清理、并行隔离|同机协作锁和超时清理已在 CPU 验证，未隔离物理设备|
 |CUDA 构建和运行|CANN、Ascend C、ACL 和 CMake|源码已接入，待真机验证|
@@ -33,7 +33,7 @@ kernelmind inspect-kda /path/to/kda/examples/custom_task_example/score_topk_sele
 
 ## 上游代码审查清单
 
-以本文固定提交为准，升级时复核以下三个接口。当前仅对接第一个接口，租约由本地管理。
+以本文固定提交为准，升级时复核以下三个接口。当前对接执行协议和任务加载器，租约由本地管理。语言注册补丁位于 [tools/ascendc.patch](../tools/ascendc.patch)。
 
 1. [GpuExecutor 协议](https://github.com/NVlabs/kda/blob/0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce/src/kda/backends/executor.py) 负责异步执行。适配器应保持 capacity、runtime_identity、execute、aclose 的语义，设备服务管理卡号、工作目录、超时和日志。缓存键纳入 SoC、CANN 版本、设备运行时与编译参数。
 2. [设备租约](https://github.com/NVlabs/kda/blob/0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce/src/kda/judge/gpu_lease.py) 读取 CUDA_VISIBLE_DEVICES 并使用 NVML。昇腾实现要按本机可见设备和授权卡分配，支持进程退出后回收。用两次同卡并发请求验证串行化，再验证异常回收。

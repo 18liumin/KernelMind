@@ -1,0 +1,27 @@
+diff --git a/src/kda/tasks/languages.py b/src/kda/tasks/languages.py
+index f58b574..9da89ff 100644
+--- a/src/kda/tasks/languages.py
++++ b/src/kda/tasks/languages.py
+@@ -108,4 +108,12 @@ Write the kernel in `solution/`.
+
++_ASCENDC = LanguageProfile(
++    name="ascendc",
++    title="Ascend C",
++    objective="Ascend C",
++    authoring_scope="Edit only solution/kernel.cpp. Preserve the entry point and ABI.",
++    language_rule="Use Ascend C. Do not hard-code test inputs or return cached outputs.",
++)
++
+ LANGUAGES = MappingProxyType(
+-    {lang.name: lang for lang in (_CUTE, _CUDA, _TRITON, _TILELANG, _TIRX)}
++    {lang.name: lang for lang in (_CUTE, _CUDA, _TRITON, _TILELANG, _TIRX, _ASCENDC)}
+ )
+diff --git a/src/kda/tasks/spec.py b/src/kda/tasks/spec.py
+index a8a2275..dda5f1e 100644
+--- a/src/kda/tasks/spec.py
++++ b/src/kda/tasks/spec.py
+@@ -17,3 +17,3 @@ SUPPORTED_SCHEMA_VERSION = 1
+ VALID_RUNNERS = ("script", "trace")
+-VALID_LANGUAGES = ("cute", "cuda", "triton", "tilelang", "tirx")
++VALID_LANGUAGES = ("cute", "cuda", "triton", "tilelang", "tirx", "ascendc")
+ VALID_SCORING_MODES = ("size_policy", "hidden")
