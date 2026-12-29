@@ -89,3 +89,15 @@ demo 为只读示例，不对其续跑。包内不含编译产物、凭据或历
 **旧 runner 兼容边界**：`swap3` 依赖带可选 `swaps` 第五参数的 runner（8bb85be 起随源码分发，`build()` 从当前 `runtimes/ascend/runner.cpp` 复制编译）；用 8bb85be 之前旧 runner 预构建产物的流程在 `strict_swap3` 阶段以 rc≠0 失败并阻止计时——如需兼容旧 runner 请勿开启该选项。`check_ood` 走默认两参数协议不受影响。
 
 **测试**：`tests/test_strict.py` 6 项——默认关闭时 strict 不调用且原路径通过、开启后 swap3/ood 先于计时调用、swap3 失败阻止计时（阶段 `strict_swap3`）、ood 失败阻止计时（阶段 `strict_ood`）、非 rmsnorm 明确拒绝（阶段 `strict`）、CPU 端到端（真实核 + 真实 verify/swap3/check_ood 全过且 sample 正常计时标记 passed）。全套 119 项、112 项通过、7 项跳过（通过数已扣除跳过项）。
+
+
+## 2026-12-30 · v1.8 · strict 选项复审修复（CLI 前置拒绝与续跑一致性）
+
+按主线对 93b7633 的复审意见（PR #22）修复两点，默认路径与既有测试不变：
+
+1. **续跑 strict 模式一致性**：`--resume` 时在读到旧 state 后立即校验 `state.get("strict", False) != a.strict` 即 `p.error("repeat the original --strict setting when resuming; switching strict mode requires a fresh run")`，沿用 `--team` 的显式一致规则；位于任何状态写入、编译与确认之前，拒绝时原 state.json 逐字节不变。旧状态缺 `strict` 键视为 false。四种情况：普通→严格拒绝、严格→普通拒绝、严格→严格放行、旧状态（缺键）普通续跑放行。
+2. **非 rmsnorm 前置拒绝**：`kernelmind run <task> --strict`（task 非 rmsnorm）在参数解析阶段直接 `p.error("--strict only supports rmsnorm")`，先于运行目录创建、提案与编译；`evaluator.strict_gate()` 的防御检查保留。
+
+**CLI 回归测试**：`tests/test_cli_strict.py` 4 项——非 rmsnorm `--strict` 参数期拒绝且无目录创建；三种不匹配续跑（普通→严格、严格→普通、旧缺键→严格）拒绝且原 state 逐字节不变；严格→严格续跑放行并真实执行（行含 strict_swap3/strict_ood 或 passed）；旧缺键普通续跑放行。另有端到端复现：先 `run rmsnorm --budget 1 --repeats 1` 再 `--resume --strict` 被拒、state 不变；`run add --strict` 参数期拒绝。
+
+**续跑用法**：续跑须重复原 `--strict` 设置；切换严格模式（含旧无键实验引入严格）请新开实验目录，避免旧候选未经严格校验进入严格排名。全套 123 项、116 项通过、7 项跳过（通过数已扣除跳过项）。

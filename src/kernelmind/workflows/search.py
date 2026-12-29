@@ -39,6 +39,8 @@ def main():
     p.add_argument("--skill", type=Path)
     p.add_argument("--policy", type=Path)
     a = p.parse_args()
+    if a.strict and a.task != "rmsnorm":
+        p.error("--strict only supports rmsnorm")
     if a.policy and (a.resume or a.replay or a.memory or a.skill or a.team):
         p.error("policy requires a fresh standalone run")
     if a.skill and (a.resume or a.memory or a.replay):
@@ -59,6 +61,11 @@ def main():
     if a.resume:
         root = a.resume.resolve()
         state = json.loads((root / "state.json").read_text())
+        if state.get("strict", False) != a.strict:
+            p.error(
+                "repeat the original --strict setting when resuming; "
+                "switching strict mode requires a fresh run"
+            )
         if (
             state["env"] != env
             or a.task != state["task"]
