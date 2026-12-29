@@ -62,7 +62,7 @@ python -m unittest discover -s tests -v
 
 沿用 [技能迁移](SKILLS.md) 和 [策略回滚](META.md)。分离经验来源任务与验收任务，同一硬件、预算和输入下比较启用与禁用经验两组。记录正确率、首次通过所需次数、复测加速比和失败成本。禁止将 CPU 计时用于选择 NPU 策略。
 
-[910B4 多种子复验](NPU_RESULTS.md) 已完成。技能组仅在一个种子上提前达标，保持手动启用。[离线复核工具](VALIDATION.md) 已合入。提交性能证据时运行 `python tools/verify_confirmation.py FILE`，核对 verdict 和 accepted，另附精度与库归属记录。
+[910B4 多种子复验](NPU_RESULTS.md) 已完成。技能组仅在一个种子上提前达标，保持手动启用。[离线复核工具](VALIDATION.md) 已合入。提交性能证据时运行 `python tools/verify_confirmation.py FILE`，核对 verdict 和 accepted，另附精度记录，并在构建机按[动态库核验步骤](VALIDATION.md#离线核对动态库归属)生成脱敏摘要。
 
 ## 每次交接
 

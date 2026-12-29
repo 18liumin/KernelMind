@@ -62,10 +62,10 @@ demo 为只读示例，不对其续跑。包内不含编译产物、凭据或历
 
 `tools/verify_confirmation.py` 离线复核本地 confirmation 文件：校验四宽度、每宽度 5 对交替顺序、候选编号与正有限耗时，重算 ratio、中位数、wins 与 accepted，拒绝缺失或矛盾字段。输出仅包含宽度、候选编号、统计值与判定，不透传路径、地址或环境变量。用法：`python tools/verify_confirmation.py FILE [FILE ...]`，全部复核一致返回 0，否则返回 1。测试 `tests/test_verify_confirmation.py` 以合成数据覆盖正常、正常落败、缺对、缺字段、错误顺序、错误候选、非有限值、伪造统计与脱敏共 14 项。910B4 上 6 份 #12 复验文件全部复核一致，未上传原始文件。
 
-## 2026-12-29 · v1.2 · 离线校验动态库归属记录
+## 离线核对动态库归属
 
-`tools/verify_ldd.py` 离线读取已捕获的 ldd 文本与预期候选库相对路径，核对 libkm_kernel.so 解析后的真实路径；缺失、not found、重复、串用其他候选或符号链接转发时拒绝。只输出候选编号、库名与判定，错误以固定文案表示，不回显路径、加载地址或环境变量；不执行待测二进制、不调用 shell、不改线上评测。用法：`python tools/verify_ldd.py RECORD.json [RECORD.json ...]`，记录 schema 现为 {candidate, run_root, ldd_text}（首版 expected 字段已废弃，现行用法与匹配规则见 v1.4 节）。ok 仅证明记录与路径一致，不证明实际运行时加载。测试 `tests/test_verify_ldd.py` 共 15 项，覆盖正常、默认库名、缺失、not found、重复行、交叉候选、符号链接转发、无符号链接正例、缺字段、坏类型、非对象记录、批处理与脱敏输出及读错误脱敏。
+在保留构建产物的机器上运行 `python tools/verify_ldd.py RECORD.json`。输入为单个对象或非空数组。每条记录包含正整数 `candidate`、由复核者指定的可信运行根目录 `run_root` 和预先采集的 `ldd_text`。请独立核实根目录来源，勿直接信任外部记录中的路径。原始文件仅保留在本地。
 
-## 2026-12-30 · v1.3 · verify_ldd 审查修复：候选绑定与脱敏加固
+工具核对 `<run_root>/<candidate>/build/lib/libkm_kernel.so`。根目录允许别名，根内各级不能是符号链接。候选编号不符、缺失文件、重复记录行或未找到库时判为 invalid，批次退出码为 1。只分享脱敏摘要。ok 仅表示记录与现存文件路径一致，无法证明运行时实际加载了哪个库。
 
-按主线 PR #16 审查意见修复 `tools/verify_ldd.py`（v2）：记录 schema 改为 `candidate`、`run_root`、`ldd_text`，由调用方提供可信 per-run 根目录，工具按 `<run_root>/<candidate>/build/lib/libkm_kernel.so` 重建预期路径并严格解析、比较真实文件；拒绝裸库名、`..` 越级、跨候选与跨运行同后缀路径，文件不可访问时不标为已核实。可信根经 realpath 规范化，允许根本身为别名；根以下任何组件（候选目录、build、lib、库文件）被符号链接转发即拒绝。`candidate` 仅在为正整数时输出、否则为 null；库名固定为 libkm_kernel.so，自定义库名拒绝；空记录数组按 invalid 处理且整体退出 1；stdout 与 stderr 均不回显路径、标记、加载地址或环境变量。测试 `tests/test_verify_ldd.py` 重写为 25 项，新增标记泄漏回归（stdout+stderr 双查）、空数组失败、自定义库名拒绝、跨运行同后缀、候选绑定缺失文件、目录冒充文件、临时目录模拟根别名的跨平台正例、候选目录与库文件符号链接重定向以及 `..` 越级；全套 104 项通过、7 项跳过。#11 留存 4 条真实 ldd 记录按新 schema（run_root + 候选绑定）回放均 ok，跨运行负例 invalid、退出码 1。ok 仅证明记录与路径一致，不证明实际运行时加载。
+[PR #16](https://github.com/18liumin/KernelMind/pull/16) 的 94e9d16 在 macOS 上通过 27 项专项测试，包括根别名与反向链接。全套 106 项中通过 99 项，跳过 7 项。设备端另报告 #11 的四条留存记录回放通过，跨运行负例被拒绝。
