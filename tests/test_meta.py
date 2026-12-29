@@ -143,6 +143,7 @@ class Workflow(unittest.TestCase):
 class OODRows(unittest.TestCase):
     def test_rmsnorm_ood_rows_pass(self):
         x, y = ood_rows(42)
+        self.assertEqual(int(np.count_nonzero(x[7])), 1)
         out = reference("rmsnorm", x, y).astype("f")
         with patch("kernelmind.judge.verify.subprocess.run") as run:
             run.return_value.returncode = 0
