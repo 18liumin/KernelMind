@@ -71,3 +71,7 @@ python -m unittest discover -s tests -v
 ### RMSNorm 换输入检查
 
 对重新构建的可信 runner 可选调用 `kernelmind.judge.verify.swap3(exe, "rmsnorm", seed=0, results=[])`。保留传入的列表以读取逐轮结果。默认计时仍使用 A→B。[真机验收与限制](NPU_RESULTS.md#rmsnorm-同缓冲区三轮回归)。
+
+### RMSNorm 混合尺度检查
+
+用 `kernelmind.judge.verify.check_ood(exe, "rmsnorm", seed=0, results=rows)` 收集八行误差，调用前设 `rows = []`。此项仍需显式调用，默认计时未变。[验收记录](NPU_RESULTS.md#rmsnorm-混合尺度回归)。
