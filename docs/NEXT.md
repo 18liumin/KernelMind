@@ -25,12 +25,12 @@ python -m unittest discover -s tests -v
 |A 源码提案|本地 Python|离线生成候选文件和可复核的来源记录|[已实现，在线模型待验](TASKS.md#生成待审阅源码)|
 |B 隔离编译与执行|可用的隔离运行环境|可信判分端验证结果，隔离不可用时拒绝自动执行|[CPU 原型已实现，设备端无 Docker，待独立环境验收](SANDBOX.md)|
 |C 错误修复与续跑|A、B|错误候选经一次修复通过，失败与中断均可重放|待开发|
-|D 真机分析|当前版本真机冒烟通过|核对设备计时和性能报告，记录原始证据|[首验完成](NPU_RESULTS.md)，[冒烟复测通过，待交错复测与设备计时](https://github.com/18liumin/KernelMind/issues/3)|
+|D 真机分析|当前版本真机冒烟通过|核对设备计时和性能报告，记录原始证据|[首验完成](NPU_RESULTS.md)，[ReduceSum 交错复测通过，设备计时仅单次采样](https://github.com/18liumin/KernelMind/issues/3)|
 |E 经验复用|C 有可信实验记录|在未参与提取的任务上完成等预算对照|待开发|
 
 ### A · 源码提案
 
-当前入口为 [propose](../src/kernelmind/workflows/propose.py)，回归用例在 [test_propose.py](../tests/test_propose.py)。下一项为 B。真机侧并行推进 D 的四宽度交错复测，详见 #3。
+当前入口为 [propose](../src/kernelmind/workflows/propose.py)，回归用例在 [test_propose.py](../tests/test_propose.py)。下一项为 B。ReduceSum 配对复算已完成，下一项为 [RMSNorm 真机复测](https://github.com/18liumin/KernelMind/issues/4)。
 
 从 [调度循环](../src/kernelmind/workflows/loop.py) 的 choose 和 evaluate 入手，保持调度模式默认行为。建议新增独立的源码提案接口，先用离线样例实现，再接模型。第一批测试只写文件，不加载、编译或运行模型输出。
 

@@ -61,3 +61,11 @@
 ReduceSum 8×512 七批主机同步计时中位数为单核 106.0983 µs、四核 37.8191 µs（seed 42，每批 10 次），四核回放 39.3618 µs（seed 123，每批 30 次）。单形状结果不能外推。[后续交错复测与设备计时](https://github.com/18liumin/KernelMind/issues/3)另行验收。
 
 32012bb 仅更新文档。设备侧补验未覆盖 KM_ASCENDC_CMAKE 时 doctor 自动发现成功。53 项测试中 46 项通过，跳过 6 项 KDA 和 1 项 Docker。
+
+## 5ded7e0 · ReduceSum 四宽度交错复测
+
+[设备端报告](https://github.com/18liumin/KernelMind/issues/3#issuecomment-8185961298)和[配对数据](https://github.com/18liumin/KernelMind/issues/3#issuecomment-8186153559)来自同一次 910B4 实验。复现命令为 `kernelmind run reducesum --backend ascend --jobs 1 --budget 4 --repeats 30 --confirm`。基线 1 核，候选 4 核，均为 stride、kahan、skip_y=false。两者各通过 8 个精度用例。
+
+主线按每轮基线耗时除以候选耗时复算 20 组，核对了启动顺序交替、每组比值和中位数。8 行 FP32 输入下，宽度 64、128、256、512 的主机同步耗时比中位数依次为 1.5385、1.9310、2.0793、2.7197，每宽均为 5 胜。结论限于这次配对数据，主线未在设备上另行复跑。
+
+单独的 msprof 对照记录 8×512 任务时长 94.98 和 28.00 µs。无预热、单次采样，未用于判定。
