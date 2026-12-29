@@ -9,7 +9,7 @@ import numpy as np
 from kernelmind.backends.ascend.codegen import generate
 from kernelmind.backends.build import build, runner_env
 from kernelmind.judge import checks as judge
-from kernelmind.judge.verify import cases, verify
+from kernelmind.judge.verify import cases, check_ood, swap3, verify
 
 
 def measure(exe, state, width=512):
@@ -53,6 +53,30 @@ def compile_one(root, state, row, source=None):
         return None
 
 
+def strict_gate(exe, state, row):
+    """Opt-in strict pre-timing checks (Issue #21, rmsnorm only).
+
+    Runs swap3 (same-buffer A->B->A rewrite regression) and check_ood
+    (row-magnitude out-of-distribution regression) after the regular
+    correctness gates and before benchmarking, so a candidate failing
+    either check is never timed or selected. The failing stage is
+    recorded in row["stage"]. Explicitly rejects non-rmsnorm tasks.
+    Timing, the default protocol and the default evaluation path are
+    unchanged when the option is off. Boundary: swap3 needs a runner
+    built with the optional swaps argument; pre-8bb85be runners reject
+    it at the strict_swap3 stage.
+    """
+    row["stage"] = "strict"
+    if state["task"] != "rmsnorm":
+        raise ValueError("strict checks only support rmsnorm")
+    row["stage"] = "strict_swap3"
+    row["strict_swap3"] = []
+    swap3(exe, state["task"], state["seed"], results=row["strict_swap3"])
+    row["stage"] = "strict_ood"
+    row["strict_ood"] = []
+    check_ood(exe, state["task"], state["seed"], results=row["strict_ood"])
+
+
 def evaluate(exe, state, row):
     row["cases"] = []
     if not exe:
@@ -67,6 +91,8 @@ def evaluate(exe, state, row):
         judge.stress(exe, state["task"])
         row["stage"] = "private"
         judge.private(exe, state["task"])
+        if state.get("strict"):
+            strict_gate(exe, state, row)
         row["stage"] = "benchmark"
         row["samples"] = measure(exe, state)
         row["us"] = statistics.median(row["samples"])

@@ -78,3 +78,14 @@ demo 为只读示例，不对其续跑。包内不含编译产物、凭据或历
 ## 2026-12-30 · v1.6 · check_ood 可选分布外行数量级回归
 
 按主线 Issue #19 意见，`src/kernelmind/judge/verify.py` 新增可选离线用例 `ood_rows`/`check_ood`：单个 8×512 张量内混合八行五类数量级——全零行（rms=0，输出恒 0）、epsilon 主导行（rms≈1e-6 << eps=1e-5，参考增益≈316）、普通行（rms≈1）、大常量行（rms=100，增益≈1/100）、三点突出行（零行内 ±80 三点，rms≈6.1）与单点行（整行恰一个非零值 64，构造时断言非零数量），另有 1e-3 与 10 两行补充尺度；固定种子逐行可复现，各行按 mean(x²) 与 ε（1e-5）的关系文档化（等价于 RMS 与 √ε≈0.00316 比较），容差（atol=1e-5、rtol=2e-5）见 `ood_rows` docstring。`check_ood` 走 runner 默认两参数协议（计时路径不变），全量输出对逐行参考按任务容差核对，`results` 收集逐类 max_abs 与超差数。任何以固定系数替代逐行 RMS 的核对该用例必拒：epsilon 行需要增益≈316 而大常量行需要≈1/100，单一系数无法同时满足。`tests/test_meta.py` 覆盖通过正例（参数/payload/逐类结果断言）、显式固定系数负例（全局系数输出在 epsilon 行被拒）与 CPU 端到端正例。全套 113 项、106 项通过、7 项跳过（通过数已扣除跳过项）。
+
+
+## 2026-12-30 · v1.7 · 严格校验选项（RMSNorm 候选计时前联合校验）
+
+按主线 Issue #21 意见，`src/kernelmind/judge/evaluator.py` 新增 `strict_gate()`：显式开启后在常规正确性关卡（verify/holdout/stress/private）全部通过之后、`benchmark` 计时之前，依次执行 `swap3`（同缓冲 A→B→A 换输入回归，阶段 `strict_swap3`）与 `check_ood`（分布外行数量级回归，阶段 `strict_ood`），逐项结果记入 `row["strict_swap3"]`/`row["strict_ood"]`；任一失败即把失败阶段记入 `row["stage"]` 并中止，`samples`/`us` 不产生，该候选不计时、不入选。非 rmsnorm 任务开启该选项时在 `strict` 阶段明确拒绝。
+
+**用法**：`python -m kernelmind.workflows.search rmsnorm --strict ...`（`src/kernelmind/workflows/search.py` 新增 `--strict` 开关，写入 `state["strict"]`；其余调用方不设置该键即维持原默认路径）。**默认不变**：选项关闭时评估流程、计时协议与输出逐项不变（有默认兼容测试断言 strict 不被调用 且原有路径照常通过）。
+
+**旧 runner 兼容边界**：`swap3` 依赖带可选 `swaps` 第五参数的 runner（8bb85be 起随源码分发，`build()` 从当前 `runtimes/ascend/runner.cpp` 复制编译）；用 8bb85be 之前旧 runner 预构建产物的流程在 `strict_swap3` 阶段以 rc≠0 失败并阻止计时——如需兼容旧 runner 请勿开启该选项。`check_ood` 走默认两参数协议不受影响。
+
+**测试**：`tests/test_strict.py` 6 项——默认关闭时 strict 不调用且原路径通过、开启后 swap3/ood 先于计时调用、swap3 失败阻止计时（阶段 `strict_swap3`）、ood 失败阻止计时（阶段 `strict_ood`）、非 rmsnorm 明确拒绝（阶段 `strict`）、CPU 端到端（真实核 + 真实 verify/swap3/check_ood 全过且 sample 正常计时标记 passed）。全套 119 项、112 项通过、7 项跳过（通过数已扣除跳过项）。

@@ -35,6 +35,7 @@ def main():
     p.add_argument("--team", choices=["rules", "codex"])
     p.add_argument("--profile", type=Path)
     p.add_argument("--confirm", action="store_true")
+    p.add_argument("--strict", action="store_true", help="opt-in rmsnorm strict pre-timing checks (swap3 + check_ood)")
     p.add_argument("--skill", type=Path)
     p.add_argument("--policy", type=Path)
     a = p.parse_args()
@@ -90,6 +91,7 @@ def main():
             repeats=a.repeats,
             rows=[],
             replay=replay,
+            strict=a.strict,
         )
         if a.policy:
             record = json.loads(a.policy.read_text())
