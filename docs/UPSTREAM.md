@@ -30,3 +30,11 @@ kernelmind inspect-kda /path/to/kda/examples/custom_task_example/score_topk_sele
 3. 用 RMSNorm 验证归约、数据搬运、非整除分核及真实模型输入。在相同任务、相同硬件和预算下比较上游编排和本地搜索。通过后再适配 CANNBench，不把模拟时延计作成绩。
 
 上游 [包配置](https://github.com/NVlabs/kda/blob/0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce/pyproject.toml) 依赖 NVIDIA 管理库，并对运行环境有不同 Python 要求。优先让设备 worker 与上游编排分环境部署。实际复制或分发上游文件时按 [Apache-2.0](https://github.com/NVlabs/kda/blob/0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce/LICENSE) 保留适用许可、声明及修改记录。
+
+## 上游代码审查清单
+
+以本文固定提交为准，适配前先检查三个接口。当前系统尚未实现下列 KDA 插件。
+
+1. [GpuExecutor 协议](https://github.com/NVlabs/kda/blob/0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce/src/kda/backends/executor.py) 负责异步执行。适配器应保持 capacity、runtime_identity、execute、aclose 的语义，设备服务管理卡号、工作目录、超时和日志。缓存键纳入 SoC、CANN 版本、设备运行时与编译参数。
+2. [设备租约](https://github.com/NVlabs/kda/blob/0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce/src/kda/judge/gpu_lease.py) 读取 CUDA_VISIBLE_DEVICES 并使用 NVML。昇腾实现要按本机可见设备和授权卡分配，支持进程退出后回收。用两次同卡并发请求验证串行化，再验证异常回收。
+3. [语言注册表](https://github.com/NVlabs/kda/blob/0fdb470214e5ffe2e299f7b915c5a637dbbbd1ce/src/kda/tasks/languages.py) 定义语言所用运行环境。增加 Ascend C 需要明确源码入口、工具链镜像、编译命令和 ABI，同时核对任务加载器与后端类型校验。在任务包完成等价验收前，不能直接将 CUDA 成绩与昇腾结果混排。
