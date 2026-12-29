@@ -1,0 +1,11 @@
+schema_version = 1
+name = "reducesum"
+pack = "kernelmind_fp32"
+definition = "sum(x) over last axis"
+languages = ["ascendc"]
+
+[kernelmind]
+inputs = ["x"]
+output = "row"
+atol = 0.0003
+rtol = 0.00002

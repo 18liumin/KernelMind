@@ -1,13 +1,13 @@
-# v0.3 实验决策与复测
+# 实验决策与复测
 
 在项目根目录使用 Python 3.8+、NumPy、C++17。默认不访问网络。
 
 ```bash
-python3 search.py reducesum --team rules --budget 8 --jobs 2 --confirm
+kernelmind run reducesum --team rules --budget 8 --jobs 2 --confirm
 # 用第一行输出替换 D
 D=runs/search-reducesum-替换为实际后缀
-python3 search.py reducesum --team rules --resume "$D" --budget 12 --confirm
-python3 dashboard.py "$D"
+kernelmind run reducesum --team rules --resume "$D" --budget 12 --confirm
+kernelmind dashboard "$D"
 ```
 
 ## 谁做决定
@@ -15,7 +15,7 @@ python3 dashboard.py "$D"
 - 不提供 --team 时保留原有搜索。--team rules 启用本地性能分析和规则提案，无模型调用。--team codex 启用两个独立 Codex CLI 会话，架构角色先提案，审查角色收到提案后可改选。两者使用同一个 KM_MODEL 设置。另加 --codex 才会让模型生成初始计算计划。
 - 有成功候选后，每批最多给顾问一个名额。历史优先项先行，其余名额仍由 evolution.select 决定。--jobs 1 时顾问可能占满后续批次，建议设为 2。--team codex 每次提案调用两次模型，预算 B 最多 2×(B−1) 次，另计初始生成。会发送算子计划、调度、性能摘要、失败编号和原提案，避免在敏感数据上启用。无网络、非法 JSON、越界索引会中断，不会自动降级。恢复时必须重复相同 --team，读取原 seed、repeats 和 profile。不要多人写同一目录。
 - advisors.diagnose 记录最快方案七批耗时的中位数和相对中位绝对偏差 MAD%，列出精度失败。无硬件数据仅标记 timing_only。nominate 以最短字段变化为优先，按瓶颈提示排序，取最多五个未测方案。若某归约模式出现数值错误，优先测试其他归约模式。该规则是探索启发式，不证明归约导致错误。顾问只能返回候选编号及理由，不能改评测器。decision 字段保存输入快照、提案、选择和改动字段。
-- rules 不依赖模型。codex 的控制流和边界仅用模拟响应测试，未验证在线质量；后续可用 python3 search.py softmax --team codex --budget 3 --jobs 2 做小规模联调。
+- rules 不依赖模型。codex 的控制流和边界仅用模拟响应测试，未验证在线质量；后续可用 kernelmind run softmax --team codex --budget 3 --jobs 2 做小规模联调。
 
 ## 可选硬件输入
 

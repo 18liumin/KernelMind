@@ -1,0 +1,11 @@
+schema_version = 1
+name = "add"
+pack = "kernelmind_fp32"
+definition = "x + y"
+languages = ["ascendc"]
+
+[kernelmind]
+inputs = ["x", "y"]
+output = "matrix"
+atol = 0.00001
+rtol = 0.00002

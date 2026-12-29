@@ -1,0 +1,11 @@
+schema_version = 1
+name = "softmax"
+pack = "kernelmind_fp32"
+definition = "stable softmax over last axis"
+languages = ["ascendc"]
+
+[kernelmind]
+inputs = ["x"]
+output = "matrix"
+atol = 0.00001
+rtol = 0.00002

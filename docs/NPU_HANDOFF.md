@@ -1,6 +1,6 @@
 # 交给下一位 Agent 的 NPU 调试手册
 
-## 第一条任务
+## 验收目标
 
 在已获授权的 Linux 昇腾主机上解压源码，进入 KernelMind 根目录。先读 README.md、本文、docs/DESIGN.md 和 docs/VALIDATION.md。目标是让同一份源码在目标机通过五算子精度回放和多核调度验证。保留 CPU 回归，不放宽容差，不改参考值，不用 CPU 输出伪装设备结果。当前版本尚无任何真机通过记录。
 
@@ -11,6 +11,7 @@
 ```bash
 uname -a
 python3 --version
+python3 -m pip install -e .
 cmake --version
 c++ --version
 npu-smi info
@@ -19,16 +20,16 @@ echo "$ASCEND_HOME_PATH"
 # KM_SOC 取本机 CANN 示例中验证过的 SOC_VERSION，区分大小写
 export KM_SOC="<实际的 SOC_VERSION>"
 export KM_DEVICE=0  # 按已分配的逻辑卡号修改
-python3 doctor.py --backend ascend
+kernelmind doctor --backend ascend
 ```
 
-需要 Python 3.8+、NumPy、C++17、CMake 3.16+、CANN 编译开发组件、ACL 头文件和运行库。缺 Python 依赖可在独立环境执行 python3 -m pip install -r requirements.txt。doctor 只检查路径和变量，ready 并不保证驱动、编译器或设备可用。记录工具版本、驱动版本、SoC、逻辑设备、环境初始化方式和代码包校验值。无需 Codex 登录。
+需要 Python 3.8+、NumPy、C++17、CMake 3.16+、CANN 编译开发组件、ACL 头文件和运行库。缺 Python 依赖可在独立环境执行 python3 -m pip install -e .。doctor 只检查路径和变量，ready 并不保证驱动、编译器或设备可用。记录工具版本、驱动版本、SoC、逻辑设备、环境初始化方式和代码包校验值。无需 Codex 登录。
 
 ## 2. 执行验收
 
 ```bash
-python3 -m unittest -v
-bash npu_smoke.sh
+python3 -m unittest discover -s tests -v
+bash tools/npu_smoke.sh
 ```
 
 脚本开启 pipefail，失败即停止。首先输出 runs/npu-smoke-随机串。doctor.json、add.log、examples.log、search.log、replay.log 在该目录。五算子汇总单独存放在 examples.log 末行给出的目录。失败先定位首个出错阶段。脚本要求基线和至少一个多核方案通过，并换 seed 回放最优调度。不要求 plain 求和方案通过。
@@ -36,11 +37,11 @@ bash npu_smoke.sh
 分步重现时，在项目根目录执行以下命令。
 
 ```bash
-python3 km.py add --backend ascend --replay examples/add.json
-python3 check_examples.py --backend ascend
-python3 search.py reducesum --backend ascend --jobs 1 --budget 4 --repeats 10
+kernelmind generate add --backend ascend --replay tasks/add/baseline.json
+kernelmind check --backend ascend
+kernelmind run reducesum --backend ascend --jobs 1 --budget 4 --repeats 10
 # D 使用上条命令首行目录
-python3 search.py reducesum --backend ascend --replay "$D/best.json" --seed 123
+kernelmind run reducesum --backend ascend --replay "$D/best.json" --seed 123
 ```
 
 建议再跑 softmax、rmsnorm 的多核搜索。用 --jobs 1 隔离编译问题。确认结果稳定后再加大预算。每次切换设备或编译环境新建实验，禁止直接使用 Mac 上的二进制、CMake 缓存或 CPU 排名。
@@ -67,28 +68,28 @@ python3 search.py reducesum --backend ascend --replay "$D/best.json" --seed 123
 
 目前没有 CANNBench wheel、任务包适配或官方分数。接榜前以当时的官方任务包为准，核实 launch ABI、输入输出、类型、形状、工作空间、流、容差及打包命令。ReduceSum 内部广播需改成要求的实际输出。不得把主机端 execute() 的切片当成正式设备算子接口。不要直接提交未验证的候选。
 
-## 5. v0.3 团队复测
+## 5. 团队复测
 
 原始 smoke 通过后执行以下离线流程，保留 state.json、best.json、index.html 及数字目录。参见 [决策与复测](TEAM.md)。
 
 ```bash
-python3 search.py reducesum --backend ascend --team rules --budget 8 --jobs 2 --confirm
+kernelmind run reducesum --backend ascend --team rules --budget 8 --jobs 2 --confirm
 ```
 
 首轮最快与复测成功分别报告。若有可追溯的本机基线计数器，可新建一次同参数实验并加 --profile 实测文件路径。记录指标口径和来源。不使用文档样例数字。若确认失败，报告各宽度表现，不放宽阈值。
 
-## 6. v0.4
+## 6. 跨算子验证
 
 按 [跨算子手册](SKILLS.md) 重建本机搜索并验证规则，输出源与目标的 JSON。CPU 的 demo04 仅作格式参考，验证失败时不得手工改为 validated。
 
-## 7. V1.0 设备对照
+## 7. 设备对照
 
 先通过前面基础验收，再执行如下操作。D 指第一条命令的实验目录。无需模型连接。
 
 ```bash
-python3 search.py reducesum --backend ascend --team rules --budget 6
-python3 meta.py runs/npu-registry --train "$D/state.json" --holdout silu softmax --budget 3
-python3 search.py rmsnorm --backend ascend --policy runs/npu-registry/active.json --budget 6 --jobs 1 --confirm
+kernelmind run reducesum --backend ascend --team rules --budget 6
+kernelmind meta runs/npu-registry --train "$D/state.json" --holdout silu softmax --budget 3
+kernelmind run rmsnorm --backend ascend --policy runs/npu-registry/active.json --budget 6 --jobs 1 --confirm
 ```
 
 验收范围见 [KDA 适配](KDA.md) 和 [策略切换](META.md)。优先确认计时后第二次 H2D、stream 同步和两份输出。若私有阶段失败，增加公开压力测试定位，不对优化方泄露随机样本。记录每组设备型号、使用的采集数据清单摘要、各宽度对照中位数和胜场。只有通过判定才允许写入活动版本。正式部署前仍需独立的只读评测进程、空闲设备计时、模型端到端验证和官方任务适配。
