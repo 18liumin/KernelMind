@@ -69,3 +69,7 @@ demo 为只读示例，不对其续跑。包内不含编译产物、凭据或历
 工具核对 `<run_root>/<candidate>/build/lib/libkm_kernel.so`。根目录允许别名，根内各级不能是符号链接。候选编号不符、缺失文件、重复记录行或未找到库时判为 invalid，批次退出码为 1。只分享脱敏摘要。ok 仅表示记录与现存文件路径一致，无法证明运行时实际加载了哪个库。
 
 [PR #16](https://github.com/18liumin/KernelMind/pull/16) 的 94e9d16 在 macOS 上通过 27 项专项测试，包括根别名与反向链接。全套 106 项中通过 99 项，跳过 7 项。设备端另报告 #11 的四条留存记录回放通过，跨运行负例被拒绝。
+
+## 2026-12-30 · v1.5 · swap3 可选 A→B→A 三段正确性回归
+
+按主线 Issue #17 续审意见，runner 与验证侧新增可选三段换输入回归：`runtimes/ascend/runner.cpp` 接受第五个可选参数 swaps（0..2），在同一进程、同一 aclrtMalloc 设备缓冲内按轮改写输入并重 launch，逐轮 aclrtSynchronizeStream 后全量输出；默认调用（三或四个参数）的计时协议与输出长度不变。`src/kernelmind/judge/verify.py::swap3` 为 RMSNorm 专项回归：A=(x,y)、B=(roll(x)*0.5,-y) 参考输出显著不同，三轮各独立全量核对，任意一轮复用陈旧结果即拒绝；`tests/test_meta.py` 覆盖 A/B/A 通过、A/A/A 第二轮失败、A/B/B 第三轮失败、CPU 端到端三段协议与原 Add stale 负例。910B4 上两候选（baseline blocks=1 与 multicore blocks=8）真机回放三轮全过（形状 8×512，逐轮最大绝对误差约 1.3e-07~1.4e-07，超差元素 0），退出码 0；两候选 #16 工具脱敏库摘要均 verdict ok。全套 110 项、103 项通过、7 项跳过（通过数已扣除跳过项）。
