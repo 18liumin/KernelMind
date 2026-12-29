@@ -57,3 +57,7 @@ demo 为只读示例，不对其续跑。包内不含编译产物、凭据或历
 ## 2026-12-29 · v1.0
 
 见 [同预算对照](archive/demo10/README.md)。21 项测试覆盖重复输出、固定系数近似、私有诊断、输入边界、训练留出隔离、版本晋升与回滚。CPU 实测使用合成 NPZ 和生成输入，没有真机或线上请求。
+
+## 2026-12-29 · v1.1 · 离线复核 confirmation 配对计时
+
+`tools/verify_confirmation.py` 离线复核本地 confirmation 文件：校验四宽度、每宽度 5 对交替顺序、候选编号与正有限耗时，重算 ratio、中位数、wins 与 accepted，拒绝缺失或矛盾字段。输出仅包含宽度、候选编号、统计值与判定，不透传路径、地址或环境变量。用法：`python tools/verify_confirmation.py FILE [FILE ...]`，全部复核一致返回 0，否则返回 1。测试 `tests/test_verify_confirmation.py` 以合成数据覆盖正常、正常落败、缺对、缺字段、错误顺序、错误候选、非有限值、伪造统计与脱敏共 14 项。910B4 上 6 份 #12 复验文件全部复核一致，未上传原始文件。
