@@ -54,8 +54,10 @@
 - 计时为宿主机同步墙钟，正式优化需用平台事件/profiler 对照（与手册一致）。
 - tools/ascendc.patch 针对 KDA 上游语言注册，与本次构建修复无关。
 
-## 7bae52d 设备端复测反馈（待补证）
+## 7bae52d 冒烟复测通过
 
-[设备端报告](https://github.com/18liumin/KernelMind/issues/1#issuecomment-8185124887)称五算子各四个宽度、四核 ReduceSum 和 seed 123 回放通过，冒烟脚本退出码为 0。报告确认主机同步计时以 µs/launch 记录。尚未取得完整 timing.json，最优方案只列出六个样本，回放只列一个。搜索显式用 10 次重复，回放默认 30 次，分别核验。暂不发布加速结论。
+[设备报告](https://github.com/18liumin/KernelMind/issues/1#issuecomment-8185124887)与[补证](https://github.com/18liumin/KernelMind/issues/1#issuecomment-8185547913)记录五算子各四个宽度、多核搜索和 seed 123 回放通过。通过计时的搜索候选为 1、2、4，候选 3 在 verify 失败。库归属依据为冒烟脚本的 ldd 与 samefile 校验，评论中仅展示截断摘要，主线未独立运行 NPU。
 
-[补证请求](https://github.com/18liumin/KernelMind/issues/1#issuecomment-8185245712)还涉及测试发现数量与跳过原因，以及取消 KM_ASCENDC_CMAKE 覆盖后的自动发现。设备事件计时仍待验证。
+ReduceSum 8×512 七批主机同步计时中位数为单核 106.0983 µs、四核 37.8191 µs（seed 42，每批 10 次），四核回放 39.3618 µs（seed 123，每批 30 次）。单形状结果不能外推。[后续交错复测与设备计时](https://github.com/18liumin/KernelMind/issues/3)另行验收。
+
+32012bb 仅更新文档。设备侧补验未覆盖 KM_ASCENDC_CMAKE 时 doctor 自动发现成功。53 项测试中 46 项通过，跳过 6 项 KDA 和 1 项 Docker。
