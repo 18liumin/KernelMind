@@ -1,6 +1,7 @@
 import os
 import shutil
 import subprocess
+from pathlib import Path
 
 from kernelmind.paths import RUNTIME
 
@@ -22,17 +23,27 @@ def build(d, backend):
             ]
         ]
     else:
-        commands = [["cmake", "-S", ".", "-B", "build", "-DCMAKE_BUILD_TYPE=Release"], ["cmake", "--build", "build"]]
+        commands = [
+            ["cmake", "-S", ".", "-B", "build", "-DCMAKE_BUILD_TYPE=Release"],
+            ["cmake", "--build", "build"],
+        ]
     with (d / "build.log").open("w") as log:
         for cmd in commands:
             subprocess.run(
                 cmd, cwd=d, stdout=log, stderr=subprocess.STDOUT, timeout=240, check=True
             )
-    if backend != "cpu":
-        libdir = str(d / "build" / "lib")
-        lp = os.environ.get("LD_LIBRARY_PATH", "")
-        if libdir not in lp.split(os.pathsep):
-            os.environ["LD_LIBRARY_PATH"] = (
-                libdir + os.pathsep + lp if lp else libdir
-            )
     return d / ("run_kernel" if backend == "cpu" else "build/run_kernel")
+
+
+def runner_env(exe):
+    """Bind each Ascend process to its own build, including replay in a fresh shell."""
+    build_dir = Path(exe).absolute().parent
+    if build_dir.name != "build":
+        return None
+    lib = build_dir / "lib"
+    if not (lib / "libkm_kernel.so").is_file():
+        raise FileNotFoundError(f"missing candidate library: {lib / 'libkm_kernel.so'}")
+    env = os.environ.copy()
+    inherited = env.get("LD_LIBRARY_PATH", "")
+    env["LD_LIBRARY_PATH"] = str(lib) + (os.pathsep + inherited if inherited else "")
+    return env

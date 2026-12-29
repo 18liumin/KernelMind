@@ -23,7 +23,7 @@
 
 ## CPU 回归
 
-`python3 -m unittest discover -s tests`：Ran 38 tests — OK（skipped=6，均为 NPU-only 用例）。修复前后一致。
+`python3 -m unittest discover -s tests`：Ran 38 tests — OK（skipped=6，按该版本测试定义，6 项为可选 KDA 集成测试）。修复前后一致。
 
 ## NPU 五算子精度（seed 828）
 
@@ -40,9 +40,13 @@
 ## 多核与回放（ReduceSum 搜索）
 
 - 候选含 blocks=4 多核方案并通过精度验收（schedule: {blocks:4, layout:stride, reduction:kahan}）。
-- 耗时参考（宿主机墙钟）：baseline 105.43ms → 最优 38.52ms → 换 seed 123 回放 37.14ms。
+- 首验记录数值为基线 105.43、最优 38.52、换 seed 123 回放 37.14。原记录标为 ms，runner.cpp 的 KM_US 和 state.json 的 us 实际以微秒记录。仓库未附原始样本，暂不认定这些数值的单位或加速比。
 - 回放 4 宽度 + 多行数 cases 全部 failures=0（max_abs ≤ 9.98e-05）。
 - 冒烟脚本内置校验（基线通过 + 多核方案通过 + 换 seed 回放）满足，输出“Smoke passed”。
+
+## 集成复核（本地代码审查，待设备重跑）
+
+首验修复提交为 5c2475a。其构建函数把新库目录插到全局 LD_LIBRARY_PATH 首位。连续构建后再跑基线时，动态链接器可能解析到另一个候选的同名库。这是风险，尚无证据证明首验发生了串用。集成版本改为每次启动前单独传递运行环境，缺少本次库时停止。下一次按 [真机手册](NPU_HANDOFF.md) 核对 timing.json，再执行交错复测。首验记录不覆盖这次改动。
 
 ## 未解决项
 

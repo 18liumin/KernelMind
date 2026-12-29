@@ -18,7 +18,7 @@ def main():
     base.mkdir(exist_ok=True)
     suite = Path(tempfile.mkdtemp(prefix="examples-", dir=str(base)))
     summary = [
-        "# KernelMind v1.1 · " + args.backend,
+        "# KernelMind · " + args.backend,
         "",
         "FP32 · seed 828 · 每个宽度 8 行 · 从任务目录回放",
         "",

@@ -7,7 +7,7 @@ import subprocess
 import numpy as np
 
 from kernelmind.backends.ascend.codegen import generate
-from kernelmind.backends.build import build
+from kernelmind.backends.build import build, runner_env
 from kernelmind.judge import checks as judge
 from kernelmind.judge.verify import cases, verify
 
@@ -18,6 +18,7 @@ def measure(exe, state, width=512):
     y2 = -y
     result = subprocess.run(
         [str(exe), "8", str(width), str(state["repeats"])],
+        env=runner_env(exe),
         input=x.tobytes() + y.tobytes() + x2.tobytes() + y2.tobytes(),
         capture_output=True,
         timeout=120,

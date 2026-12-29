@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from kernelmind.backends.build import runner_env
 from kernelmind.tasks import spec
 
 
@@ -28,6 +29,7 @@ def execute(experiment, x, y=None):
     exe = work / ("run_kernel" if report["backend"] == "cpu" else "build/run_kernel")
     data = subprocess.run(
         [str(exe), *map(str, x.shape)],
+        env=runner_env(exe),
         input=x.tobytes() + y.tobytes(),
         stdout=subprocess.PIPE,
         timeout=60,

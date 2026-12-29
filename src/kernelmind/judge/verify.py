@@ -2,6 +2,7 @@ import subprocess
 
 import numpy as np
 
+from kernelmind.backends.build import runner_env
 from kernelmind.tasks import reference, spec
 
 
@@ -28,6 +29,7 @@ def verify(exe, name, seed, results, ragged=False):
             x[0] = np.random.default_rng(seed + x.shape[1]).standard_normal(x.shape[1])
         p = subprocess.run(
             [str(exe), *map(str, x.shape)],
+            env=runner_env(exe),
             input=x.tobytes() + y.tobytes(),
             capture_output=True,
             timeout=60,

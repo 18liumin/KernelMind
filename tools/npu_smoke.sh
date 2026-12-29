@@ -18,4 +18,5 @@ if rows[0]['stage']!='passed' or not any(r['stage']=='passed' and r['schedule'][
     sys.exit('Need both a passing baseline and a passing multi-block schedule')
 PY
 kernelmind run reducesum --backend ascend --replay "$dir/best.json" --seed 123 --output "$out" | tee "$out/replay.log"
+python3 tools/npu_evidence.py "$dir" "$(head -1 "$out/replay.log")" > "$out/timing.json"
 echo "Smoke passed. Archive $out and the examples directory listed in examples.log."

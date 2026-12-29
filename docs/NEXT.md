@@ -1,12 +1,12 @@
 # 下一阶段开发手册 · v1.5
 
-接手基线为 `refactor/kda-npu` 分支的 `c2911c8`。任务进度见下表。接手时先检查最新提交和工作区，再更新下表。已有真机且目标是调试当前版本的 Agent 可直接按 [NPU 手册](NPU_HANDOFF.md) 开工，无需等待 v1.5。
+接手基线为 `refactor/kda-npu` 分支的 `5dabab5`（已合并 910B4 首验修复和源码提案）。任务进度见下表。接手时先检查最新提交和工作区，再更新下表。已有真机且目标是调试当前版本的 Agent 可直接按 [NPU 手册](NPU_HANDOFF.md) 开工，无需等待 v1.5。
 
 ## 先复现现状
 
 目前 `loop` 只能选调度编号，源码由模板生成。`submit` 能编译已审阅的完整源码，权限与宿主账户相同。KDA 集成覆盖任务加载、工作区和执行接口。上游 launcher、容器隔离、真实 NPU 性能均未验收。
 
-在仓库根目录新建虚拟环境并按 [README](../README.md) 安装。先确认 CPU 路径，再按 [KDA 工作区准备](BRIDGE.md#让-agent-从-kda-工作区开始) 配置 Python 3.13、固定提交和补丁。完整环境的历史基线为 38 项测试，记录本次通过、失败和跳过数。没有 KDA 时可先做任务 A。
+在仓库根目录新建虚拟环境并按 [README](../README.md) 安装。先确认 CPU 路径，再按 [KDA 工作区准备](BRIDGE.md#让-agent-从-kda-工作区开始) 配置 Python 3.13、固定提交和补丁。完整环境的历史基线为 38 项测试，记录本次通过、失败和跳过数。没有 KDA 时可先跑离线提案回归。
 
 ```bash
 git status -sb
@@ -25,12 +25,12 @@ python -m unittest discover -s tests -v
 |A 源码提案|本地 Python|离线生成候选文件和可复核的来源记录|[已实现，在线模型待验](TASKS.md#生成待审阅源码)|
 |B 隔离编译与执行|可用的隔离运行环境|可信判分端验证结果，隔离不可用时拒绝自动执行|待开发|
 |C 错误修复与续跑|A、B|错误候选经一次修复通过，失败与中断均可重放|待开发|
-|D 真机分析|当前版本真机冒烟通过|核对设备计时和性能报告，记录原始证据|待真机|
+|D 真机分析|当前版本真机冒烟通过|核对设备计时和性能报告，记录原始证据|[首验完成](NPU_RESULTS.md)，待复测动态库与设备计时|
 |E 经验复用|C 有可信实验记录|在未参与提取的任务上完成等预算对照|待开发|
 
 ### A · 源码提案
 
-当前入口为 [propose](../src/kernelmind/workflows/propose.py)，回归用例在 [test_propose.py](../tests/test_propose.py)。下一项为 B。接入其他 Agent 的 NPU 修复前，请核对其提交号和真机报告，避免将本地模拟结果当成设备验收。
+当前入口为 [propose](../src/kernelmind/workflows/propose.py)，回归用例在 [test_propose.py](../tests/test_propose.py)。下一项为 B。真机侧可并行推进 D，先按 NPU_HANDOFF.md 重新运行冒烟脚本并归档 timing.json。
 
 从 [调度循环](../src/kernelmind/workflows/loop.py) 的 choose 和 evaluate 入手，保持调度模式默认行为。建议新增独立的源码提案接口，先用离线样例实现，再接模型。第一批测试只写文件，不加载、编译或运行模型输出。
 

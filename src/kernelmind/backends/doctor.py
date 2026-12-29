@@ -20,7 +20,7 @@ def inspect(backend):
         home = Path(os.getenv("ASCEND_HOME_PATH") or "/nonexistent")
         paths = [
             home / sub / "tikcpp/ascendc_kernel_cmake/ascendc.cmake"
-            for sub in ("compiler", "tools", "ascendc_devkit")
+            for sub in (platform.machine() + "-linux", "compiler", "tools", "ascendc_devkit")
         ]
         if os.getenv("KM_ASCENDC_CMAKE"):
             paths = [Path(os.environ["KM_ASCENDC_CMAKE"])]

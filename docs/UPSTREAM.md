@@ -19,7 +19,7 @@ kernelmind inspect-kda /path/to/kda/examples/custom_task_example/score_topk_sele
 |任务包与代表性输入|独立参考、基线、输入摘要和容差|本地 FP32 任务可导出到 KDA，尚不支持反向转换|
 |工作流与 agent skills|沿用计划、提交、复测分离原则，替换硬件知识|已有本地工作流，上游 launcher 尚未接入|
 |gpu-run 和设备锁|实现 NPU 卡租约、进程超时与清理、并行隔离|同机协作锁和超时清理已在 CPU 验证，未隔离物理设备|
-|CUDA 构建和运行|CANN、Ascend C、ACL 和 CMake|源码已接入，待真机验证|
+|CUDA 构建和运行|CANN、Ascend C、ACL 和 CMake|[910B4 首验通过](NPU_RESULTS.md)，动态库隔离待复测|
 |计时与 profiler|设备事件、msprof、同卡交错复测|当前只做主机同步计时及手动指标导入|
 |独立 judge|只读任务、独立账户或容器、私有数据和评分账本|逻辑已分层，无安全沙箱|
 

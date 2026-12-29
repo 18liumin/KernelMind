@@ -3,10 +3,11 @@ project(kernelmind LANGUAGES CXX)
 set(ASCEND_CANN_PACKAGE_PATH "$ENV{ASCEND_HOME_PATH}")
 set(SOC_VERSION "$ENV{KM_SOC}")
 set(RUN_MODE npu)
-if(DEFINED ENV{KM_ASCENDC_CMAKE})
+if(NOT "$ENV{KM_ASCENDC_CMAKE}" STREQUAL "")
   set(ASCENDC_CMAKE "$ENV{KM_ASCENDC_CMAKE}")
 else()
 find_file(ASCENDC_CMAKE ascendc.cmake PATHS
+  "${ASCEND_CANN_PACKAGE_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/tikcpp/ascendc_kernel_cmake"
   "${ASCEND_CANN_PACKAGE_PATH}/compiler/tikcpp/ascendc_kernel_cmake"
   "${ASCEND_CANN_PACKAGE_PATH}/tools/tikcpp/ascendc_kernel_cmake"
   "${ASCEND_CANN_PACKAGE_PATH}/ascendc_devkit/tikcpp/ascendc_kernel_cmake"

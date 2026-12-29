@@ -2,7 +2,7 @@
 
 ## 验收目标
 
-在已获授权的 Linux 昇腾主机上解压源码，进入 KernelMind 根目录。先读 README.md、本文、docs/DESIGN.md 和 docs/VALIDATION.md。目标是让同一份源码在目标机通过五算子精度回放和多核调度验证。保留 CPU 回归，不放宽容差，不改参考值，不用 CPU 输出伪装设备结果。当前版本尚无任何真机通过记录。
+在已获授权的 Linux 昇腾主机上解压源码，进入 KernelMind 根目录。先读 README.md、本文、docs/DESIGN.md 和 docs/VALIDATION.md。目标是让同一份源码在目标机通过五算子精度回放和多核调度验证。保留 CPU 回归，不放宽容差，不改参考值，不用 CPU 输出伪装设备结果。先读 [910B4 首验](NPU_RESULTS.md)。新版本需复测基线与候选是否分别加载自身的动态库。
 
 共享设备请先阅读[租约与真机交接](BRIDGE.md)，用 npu-run 包裹下文的冒烟脚本。
 
@@ -38,7 +38,9 @@ python3 -m unittest discover -s tests -v
 bash tools/npu_smoke.sh
 ```
 
-脚本开启 pipefail，失败即停止。首先输出 runs/npu-smoke-随机串。doctor.json、add.log、examples.log、search.log、replay.log 在该目录。五算子汇总单独存放在 examples.log 末行给出的目录。失败先定位首个出错阶段。脚本要求基线和至少一个多核方案通过，并换 seed 回放最优调度。不要求 plain 求和方案通过。
+CANN 8.5.0 的 aarch64-linux 目录已加入自动搜索。首次复测先取消 KM_ASCENDC_CMAKE 覆盖，查看 doctor 的 ascendc 字段。若自动发现失败，再按首验记录显式指定。
+
+脚本开启 pipefail，失败即停止。首先输出 runs/npu-smoke-随机串。doctor.json、add.log、examples.log、search.log、replay.log 在该目录。新增 timing.json 由 tools/npu_evidence.py 生成，使用 ldd 核对通过评测的搜索及回放程序是否解析到各自的 build/lib/libkm_kernel.so，保存库摘要和七批 samples_us。仅对本项目可信构建运行 ldd。检查脚本退出成功后再读取文件。这里记录的是宿主同步耗时，单位为微秒。五算子汇总单独存放在 examples.log 末行给出的目录。失败先定位首个出错阶段。脚本要求基线和至少一个多核方案通过，并换 seed 回放最优调度。不要求 plain 求和方案通过。
 
 分步重现时，在项目根目录执行以下命令。
 
