@@ -8,33 +8,45 @@ Each record file holds one JSON object (or a JSON array of such objects):
 
     {
         "candidate": 2,
-        "library": "libkm_kernel.so",
-        "ldd_text": "<raw ldd text previously captured for this candidate>",
-        "expected": "<candidate-relative library path>"
+        "run_root": "<trusted per-run root directory>",
+        "ldd_text": "<raw ldd text previously captured for this candidate>"
     }
 
 The tool never executes the binary under test, never invokes a shell and
-never touches the online judging logic. It only re-reads the already
-captured ldd text and checks that the library resolves to the expected
-candidate-relative path. A record is rejected when the library is missing
-from the text, reported as "not found", appears more than once, resolves to
-a different candidate's library, or is reached through a symbolic link.
+never touches the online judging logic. For every record it rebuilds the
+expected library location from the caller-provided trusted run root as
+<run_root>/<candidate>/build/lib/libkm_kernel.so, re-reads the already
+captured ldd text and checks that the library resolves exactly there.
 
-Output is one sanitized JSON line per record on stdout, in input order,
-holding only the candidate number, the library name and a verdict. Errors
-never echo paths, load addresses or environment values: fixed reason
-strings are used instead. Any invalid record leaves the batch running; the
-overall exit status is 1 if any record is invalid.
+A record is rejected when the library is missing from the text, reported
+as "not found", appears more than once, resolves to a bare library name,
+escapes the run root through `..` segments, refers to another run or
+candidate, cannot be verified against an accessible regular file, or when
+any component below the trusted root (candidate directory, build or lib
+directories, or the library file itself) is redirected by a symbolic link.
+The trusted root itself may be an alias: it is normalized with realpath
+before the checks, and the recorded ldd path may use either form.
 
-A verdict of ok certifies record and path consistency only. It does not
-prove which library the process actually loads at runtime.
+Only the fixed library name libkm_kernel.so is accepted; custom library
+names are rejected.
+
+Output is one sanitized JSON line per record on stdout: the validated
+candidate number (or null), the fixed library name and a verdict. Error
+messages are fixed reason strings: paths, markers, load addresses and
+environment values from the input are never echoed, on stdout or stderr.
+Any invalid record leaves the batch running; an empty record list fails;
+the overall exit status is 1 if any record is invalid.
+
+A verdict of ok certifies record and path consistency against an accessible
+file. It does not prove which library the process actually loads at runtime.
 """
 import argparse
 import json
 import os
 import sys
 
-DEFAULT_LIBRARY = "libkm_kernel.so"
+LIBRARY = "libkm_kernel.so"
+LIB_DIR = ("build", "lib")
 
 
 class Invalid(Exception):
@@ -45,60 +57,45 @@ def _integer(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _endswith(path_parts, suffix_parts):
-    if len(suffix_parts) > len(path_parts):
-        return False
-    return list(path_parts[-len(suffix_parts):]) == list(suffix_parts)
-
-
 def _split_path(path):
     return [part for part in str(path).replace("\\", "/").split("/") if part]
 
 
-def resolved_library_path(line):
+def resolved_library_path(line, library):
     """Extract the resolved path from one ldd line, without the address."""
-    if "=>" in line:
-        left, right = line.split("=>", 1)
-        if left.strip():
-            tokens = right.split()
-            if not tokens:
-                return None
-            return tokens[0]
+    if "=>" not in line:
         return None
-    tokens = line.split()
-    if len(tokens) >= 2 and tokens[1].startswith("("):
-        return tokens[0]
-    return None
+    left, right = line.split("=>", 1)
+    if left.strip() != library:
+        return None
+    tokens = right.split()
+    if not tokens:
+        return None
+    return tokens[0]
 
 
 def verify_record(record):
     """Verify one ownership record and return a sanitized result dict."""
     if not isinstance(record, dict):
         raise Invalid("record must be a JSON object")
-    for key in ("candidate", "ldd_text", "expected"):
+    for key in ("candidate", "run_root", "ldd_text"):
         if key not in record:
             raise Invalid("record missing field: " + key)
     candidate = record["candidate"]
     if not _integer(candidate) or candidate <= 0:
         raise Invalid("candidate must be a positive integer")
-    library = record.get("library", DEFAULT_LIBRARY)
-    if not isinstance(library, str) or not library.strip():
-        raise Invalid("library must be a non-empty string")
+    if "library" in record and record["library"] != LIBRARY:
+        raise Invalid("custom library names are rejected")
+    run_root = record["run_root"]
+    if not isinstance(run_root, str) or not run_root.strip():
+        raise Invalid("run root must be a non-empty string")
     ldd_text = record["ldd_text"]
     if not isinstance(ldd_text, str):
         raise Invalid("ldd text must be a string")
-    expected = record["expected"]
-    if not isinstance(expected, str) or not expected.strip():
-        raise Invalid("expected path must be a non-empty string")
 
-    matches = []
-    for raw_line in ldd_text.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        head = line.split("=>", 1)[0].strip() if "=>" in line else ""
-        if head == library:
-            matches.append(line)
+    matches = [line.strip() for line in ldd_text.splitlines()
+               if line.strip() and "=>" in line
+               and line.split("=>", 1)[0].strip() == LIBRARY]
     if not matches:
         if "not found" in ldd_text:
             raise Invalid("library is reported as not found")
@@ -108,50 +105,66 @@ def verify_record(record):
     line = matches[0]
     if "not found" in line:
         raise Invalid("library is reported as not found")
-    path = resolved_library_path(line)
+    if "ldd" in line.split() or "warning" in line.lower():
+        raise Invalid("ldd text contains a diagnostic line")
+    path = resolved_library_path(line, LIBRARY)
     if path is None:
         raise Invalid("ldd line has no resolved path")
 
-    expected_parts = _split_path(expected)
-    resolved_parts = _split_path(path)
-    if not _endswith(resolved_parts, expected_parts):
-        raise Invalid("resolved path does not match the expected candidate library")
-    if expected_parts[-1] != library:
-        raise Invalid("expected path does not name the library under review")
+    parts = _split_path(path)
+    if len(parts) <= 1:
+        raise Invalid("resolved path must not be a bare library name")
+    if ".." in parts:
+        raise Invalid("resolved path must not traverse outside the run root")
 
-    if os.path.lexists(path):
-        if os.path.realpath(path) != os.path.normpath(path):
-            raise Invalid("library path is redirected by a symbolic link")
+    root_norm = os.path.realpath(run_root)
+    if not os.path.isdir(root_norm):
+        raise Invalid("run root is not an accessible directory")
+
+    suffix = [str(candidate), LIB_DIR[0], LIB_DIR[1], LIBRARY]
+    components = [root_norm] + [str(p) for p in parts]
+    # The recorded path must stay inside the trusted root and end with the
+    # candidate-bound suffix; both alias and real forms of the root match.
+    if os.path.normcase(os.path.normpath(path)) != os.path.normcase(
+            os.path.normpath(os.path.join(root_norm, *suffix))) and \
+       os.path.normcase(os.path.realpath(path)) != os.path.normcase(
+            os.path.normpath(os.path.join(root_norm, *suffix))):
+        raise Invalid("resolved path does not match the expected candidate library")
+
+    # No component below the trusted root may be redirected by a symlink.
+    walk = root_norm
+    for name in suffix:
+        walk = os.path.join(walk, name)
+        if os.path.islink(walk):
+            raise Invalid("candidate path is redirected by a symbolic link")
+
+    target = os.path.realpath(path)
+    if not os.path.isfile(target):
+        raise Invalid("library file is not accessible")
+    if target != os.path.join(root_norm, *suffix):
+        raise Invalid("library file does not match the expected candidate path")
     return {
         "candidate": candidate,
-        "library": library,
+        "library": LIBRARY,
         "verdict": "ok",
     }
 
 
 def _result_for(record, index):
-    context = {}
+    candidate = None
     if isinstance(record, dict):
-        context["candidate"] = record.get("candidate")
-        context["library"] = record.get("library", DEFAULT_LIBRARY)
-        if not isinstance(context["library"], str) or not context["library"]:
-            context["library"] = ""
+        value = record.get("candidate")
+        if _integer(value) and value > 0:
+            candidate = value
     try:
         result = verify_record(record)
     except Invalid as exc:
-        result = dict(context)
-        result["verdict"] = "invalid"
-        result["error"] = str(exc)
-        result["input_index"] = index
+        result = {"candidate": candidate, "library": LIBRARY,
+                  "verdict": "invalid", "error": str(exc), "input_index": index}
     except Exception as exc:  # unexpected malformed input, never echo details
-        result = dict(context)
-        result["verdict"] = "invalid"
-        result["error"] = type(exc).__name__
-        result["input_index"] = index
-    for key in ("candidate", "library"):
-        value = result.get(key)
-        if not isinstance(value, (int, str)) or value is None:
-            result[key] = "" if key == "library" else None
+        result = {"candidate": candidate, "library": LIBRARY,
+                  "verdict": "invalid", "error": type(exc).__name__,
+                  "input_index": index}
     return result
 
 
@@ -170,14 +183,21 @@ def main(argv=None):
         except Exception as exc:
             index += 1
             print(json.dumps(
-                {"candidate": None, "library": "", "verdict": "invalid",
+                {"candidate": None, "library": LIBRARY, "verdict": "invalid",
                  "error": type(exc).__name__, "input_index": index},
                 sort_keys=True))
             ok = False
             continue
         records = data if isinstance(data, list) else [data]
-        if not isinstance(records, list):
-            records = [records]
+        if not isinstance(records, list) or not records:
+            index += 1
+            print(json.dumps(
+                {"candidate": None, "library": LIBRARY, "verdict": "invalid",
+                 "error": "records must be a non-empty JSON array",
+                 "input_index": index},
+                sort_keys=True))
+            ok = False
+            continue
         for record in records:
             index += 1
             result = _result_for(record, index)
