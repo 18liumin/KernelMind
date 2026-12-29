@@ -75,3 +75,9 @@ ReduceSum 8×512 七批主机同步计时中位数为单核 106.0983 µs、四�
 [设备端配对数据](https://github.com/18liumin/KernelMind/issues/4#issuecomment-8186739180)来自 910B4、CANN 8.5.0，命令为 `kernelmind run rmsnorm --backend ascend --jobs 1 --budget 6 --repeats 30 --confirm`。设备端报告六项候选各通过八个用例，基线与候选各自加载对应构建库。单核 stride/kahan 基线与四核 range/plain 候选均保留 y 搬运，最大绝对误差分别为 2.8e-7 与 6.2e-7。
 
 主线复算 20 组主机同步配对比，确认各宽度的执行顺序交替且各胜五轮。8 行 FP32、宽度 64、128、256、512 的中位比分别为 1.5857、2.0452、2.7168、3.4996。分核、行分配和归约方式同时变化，无法单独归因于核数。未独立复跑设备。
+
+## ab599fc · Softmax 四宽度交错复测
+
+[设备端配对数据](https://github.com/18liumin/KernelMind/issues/5#issuecomment-8187486655)来自 910B4、CANN 8.5.0，命令为 `kernelmind run softmax --backend ascend --jobs 1 --budget 6 --repeats 30 --confirm`。设备端报告六个候选各八个用例均通过，最大绝对误差不超过 4.1e-8。基线 1 与挑战者 4 分别加载自身构建库，调度由单核 stride/kahan 改为四核 range/plain，均未跳过 y 搬运。
+
+主线对 20 组主机同步耗时复算，全部按顺序交替，每宽均为 5 胜。8 行 FP32、宽度 64、128、256、512 的配对比中位数分别为 1.8593、2.3279、2.9705、3.4596。对照对象是项目单核基线。主线未独立复跑设备。
