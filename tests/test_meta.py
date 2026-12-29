@@ -9,7 +9,8 @@ from kernelmind.evolution.meta import commit, read, rollback, save, split
 from kernelmind.evolution.policy import decide
 from kernelmind.judge import checks as judge
 from kernelmind.judge.evaluator import measure
-from kernelmind.judge.verify import cases
+from kernelmind.judge.verify import cases, swap3
+from kernelmind.tasks import reference
 
 
 class Workflow(unittest.TestCase):
@@ -53,6 +54,71 @@ class Workflow(unittest.TestCase):
             run.return_value.stderr = b"KM_US 1\n" * 7
             with self.assertRaisesRegex(ValueError, "stale"):
                 measure("stub", dict(seed=42, repeats=1, task="add"))
+
+    def _rmsnorm_rounds(self, x, y):
+        x2 = np.roll(x, 3, axis=1) * np.float32(0.5)
+        y2 = -y
+        out = [
+            reference("rmsnorm", x, y).astype("f"),
+            reference("rmsnorm", x2, y2).astype("f"),
+        ]
+        return x2, y2, out
+
+    def test_rmsnorm_swap3_aba_pass(self):
+        x, y = list(cases(42))[-1]
+        x2, y2, out = self._rmsnorm_rounds(x, y)
+        with patch("kernelmind.judge.verify.subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = b"".join(
+                o.tobytes() for o in (out[0], out[1], out[0])
+            )
+            run.return_value.stderr = b""
+            results = []
+            self.assertTrue(swap3("stub", "rmsnorm", 42, results=results))
+            args = run.call_args[0][0]
+            self.assertEqual(args[-2:], ["0", "2"])
+            payload = run.call_args[1]["input"]
+            self.assertEqual(payload, x.tobytes() + y.tobytes() + x2.tobytes()
+                             + y2.tobytes() + x.tobytes() + y.tobytes())
+        self.assertEqual([r["round"] for r in results], [0, 1, 2])
+        self.assertTrue(all(r["failures"] == 0 for r in results))
+
+    def test_rmsnorm_swap3_aaa_fails_round2(self):
+        x, y = list(cases(42))[-1]
+        _, _, out = self._rmsnorm_rounds(x, y)
+        with patch("kernelmind.judge.verify.subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = out[0].tobytes() * 3
+            run.return_value.stderr = b""
+            with self.assertRaisesRegex(ValueError, "round 1"):
+                swap3("stub", "rmsnorm", 42)
+
+    def test_rmsnorm_swap3_abb_fails_round3(self):
+        x, y = list(cases(42))[-1]
+        _, _, out = self._rmsnorm_rounds(x, y)
+        with patch("kernelmind.judge.verify.subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = b"".join(
+                o.tobytes() for o in (out[0], out[1], out[1])
+            )
+            run.return_value.stderr = b""
+            with self.assertRaisesRegex(ValueError, "round 2"):
+                swap3("stub", "rmsnorm", 42)
+
+    def test_rmsnorm_swap3_cpu_end_to_end(self):
+        from kernelmind.backends.ascend.codegen import generate
+        from kernelmind.backends.build import build
+        from kernelmind.tasks import REGISTRY
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "kernel.cpp").write_text(
+                generate("rmsnorm", REGISTRY["rmsnorm"].baseline)
+            )
+            exe = build(root, "cpu")
+            results = []
+            self.assertTrue(swap3(exe, "rmsnorm", results=results))
+            self.assertEqual([r["round"] for r in results], [0, 1, 2])
+            self.assertTrue(all(r["failures"] == 0 for r in results))
 
     def test_scale_shortcut(self):
         x = np.full((1, 64), 5, dtype="f")

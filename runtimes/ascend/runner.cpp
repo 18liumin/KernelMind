@@ -20,10 +20,18 @@ extern "C" void km_launch(void *, uint8_t *, uint8_t *, uint8_t *, uint32_t,
   } while (0)
 #endif
 int main(int argc, char **argv) {
-  if (argc != 3 && argc != 4)
+  if (argc != 3 && argc != 4 && argc != 5)
     return 1;
-  int repeats = argc == 4 ? atoi(argv[3]) : 0;
+  int repeats = argc >= 4 ? atoi(argv[3]) : 0;
   if (repeats < 0 || repeats > 1000)
+    return 1;
+  // Optional extra input rewrites inside the same process and the same
+  // device buffers. Default protocol is unchanged: one rewrite when timing
+  // is requested, none otherwise. Each launch is synchronized before the
+  // buffer is rewritten, and every round's output is written in full,
+  // so callers can verify each round independently.
+  int swaps = argc == 5 ? atoi(argv[4]) : (repeats > 0 ? 1 : 0);
+  if (swaps < 0 || swaps > 2)
     return 1;
   unsigned rows = atoi(argv[1]), n = atoi(argv[2]);
   if (!rows || rows > 1024 || !n || n > 512 || n % 64)
@@ -75,7 +83,7 @@ int main(int argc, char **argv) {
 #ifndef KM_CPU
   CHECK(aclrtMemcpy(c.data(), bytes, z, bytes, ACL_MEMCPY_DEVICE_TO_HOST));
 #endif
-  if (repeats) {
+  for (int round = 0; round < swaps; ++round) {
     if (fwrite(c.data(), 1, bytes, stdout) != bytes)
       return 4;
     if (fread(a.data(), 1, bytes, stdin) != bytes ||
