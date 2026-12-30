@@ -15,7 +15,7 @@
 | [M3 · 隔离执行与源码修复](https://github.com/18liumin/KernelMind/milestone/3) | 先在 Linux Docker 验证隔离与清理，再测试编译失败修复、预算耗尽、隐藏测试脱敏和中断恢复。 |
 | [M4 · 昇腾知识检索](https://github.com/18liumin/KernelMind/milestone/4) | [知识卡手册](docs/KNOWLEDGE.md) · [离线联测](https://github.com/18liumin/KernelMind/pull/34#issuecomment-8211811067)已通过，使用合成快照与模拟模型。上游官方身份未证实，未导入第三方正文。 |
 | [M5 · 源码提案与知识对照](https://github.com/18liumin/KernelMind/milestone/5) | [首次真实配对](docs/PROPOSAL_AB.md)审计通过。两侧均采用标量归约，尚未验证精度或性能。 |
-| [M6 · 官方算子基线](https://github.com/18liumin/KernelMind/milestone/6) | [先核对 RMSNorm 完整输出和计时范围](docs/BENCHMARK.md)，再覆盖 Softmax、ReduceSum、SiLU、Add。 |
+| [M6 · 官方算子基线](https://github.com/18liumin/KernelMind/milestone/6) | [验收标准](docs/BENCHMARK.md) · [官方原型](docs/OFFICIAL_BASELINES.md)已通过编译与主机校验。[下一步验收 RMSNorm 双输出精度](https://github.com/18liumin/KernelMind/issues/44)，尚未计时。 |
 | 后续方向 | 用独立算子和真实负载检验经验迁移，记录失败样本、达标所需次数和端到端收益。 |
 
 性能数据以各实验注明的项目基线为准。CPU 模拟只用于功能回归。最新进展见各里程碑关联的 Issue 和 PR。
