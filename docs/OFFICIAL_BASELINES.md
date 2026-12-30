@@ -55,6 +55,35 @@ ldd build/official_baseline/rmsnorm_official   # 归属核验：libascendcl.so /
 3. **计时边界分栏**（缺一不可）：workspace 申请（`GetWorkspaceSize` + `aclrtMalloc`）、准备（H2D 拷贝）、预热、`aclrtSynchronizeStream` 同步、D2H 拷贝、计时区间。**主机同步**与**设备事件（event）计时**分栏各自记录；对比仅在同等分栏内进行。
 4. **对照**：官方原型与本项目基线/候选经复审后才跑同口径交错配对（沿用交错配对协议）；**任何一侧错误形状、非有限输出或检查未过即不可比，禁止计算加速比**（`official_baseline.acceleration_ratio` 对不可比返回空）。主输出等价不构成完整接口等价结论，不作知识或质量归因。
 
+## 同缓冲 A/B/A 复测模式（Issue #46，待复审后才执行）
+
+`tools/official_baseline/rmsnorm_retest.cpp` 为官方原型新增显式复测模式，单次路径 `rmsnorm_official` 保持不变。协议：
+
+1. **单进程同流**：一次 `aclInit`/`aclrtSetDevice`/`aclrtCreateStream`，同一 `x`/`gamma`/`y`/`rstd` 设备缓冲被 A→B→A 三轮复用，不重复申请。
+2. **每轮重写与哨兵**：每轮将当轮输入整段 H2D 重写 `x`，并以非有限哨兵（quiet NaN）整段覆盖 `y` 与 `rstdOut` 两个输出——内核未改写的输出不可能通过有限性先行的核验。
+3. **逐轮重备 executor**：每轮重新调用 `aclnnRmsNormGetWorkspaceSize` 取新 executor 与 workspace 尺寸（workspace 缓冲按需增长、复用），随后 `aclnnRmsNorm` 执行、`aclrtSynchronizeStream` 同步。
+4. **逐轮独立核验**：D2H 取回两项输出，以**实际 FP32 输入**的 FP64 参考、固定契约容差（atol=1e-5、rtol=2e-5）核验（`host_verify.h`，有限性先于容差）。任何失败立即停止并打印轮次与脱敏误差计数，退出非零。
+5. **A/B 可区分前置检查（双侧区间不重叠）**：启动即用 FP64 参考核对 A/B 两项参考的**验收区间均不相交**——至少一个 `y` 元素与至少一个 `rstd` 元素满足 `|ref_a − ref_b| > tol(ref_a) + tol(ref_b)`，其中 `tol(v)=atol+rtol*|v|`（固定契约容差）。单侧比较不够：两组区间若仍有重叠，同一份输出可在两轮都通过核验（近同输入反例）。仅取反（rstd 相同）、仅缩放（y 尺度不变性）、近同输入、完全相同的输入一律拒绝，不做任何设备工作。
+
+**输入生成规则（衔接 #44 原始规则）**：#44 沿用的类别编号为 0=一般分布 U(-2,2)、1=全零、2=微小 U(-1e-4,1e-4)、3=大常量 100.0、4=单点突出；种子 = 2042×1000003 + 宽度×101 + 类别序号（行数不入种子）。复测取 `A = 类别 0`、`B = 类别 5`（新增：一般分布 U(-2,2)，同规则种子、类别序号取 5），两者无取反/缩放关系；二进制启动时会再次核验可区分性，不依赖生成器自觉。
+
+**可复现命令**（待复审授权后在指定空闲卡执行）：
+
+```sh
+cmake -S tools/official_baseline -B build/official_baseline -DCMAKE_BUILD_TYPE=Release
+cmake --build build/official_baseline --target rmsnorm_retest
+# 生成 A/B（rows=8，cols ∈ {64,128,256,512}）后，显式使用获分配的卡与全新输出目录，
+# 不回退默认卡 0、不复用旧输出目录：
+KM_DEVICE="${KM_DEVICE:?must be the explicitly assigned idle card}" \
+OUT="$(mktemp -d)" \
+build/official_baseline/rmsnorm_retest input_A.bin input_B.bin 8 512 "$OUT"
+# 三轮各输出一行 JSON；$OUT 写入 y_round{0,1,2}.bin / rstd_round{0,1,2}.bin
+```
+
+**主机负例**（`host_verify_test.cpp`，直接测试真实 C++ 校验路径，host-only）：旧 `y`（上一轮输出配本轮参考，有限但超差）、旧 `rstd`（同前针对 rstd）、未写输出（哨兵 NaN 残留，计入 non_finite）分别必败；可区分性含取反/缩放/相同三组负例与一组正例。
+
+**已知缺口**：executor 由每轮 `GetWorkspaceSize` 新建、无公开销毁接口（CANN 8.5.0 头文件未提供），原型以三轮为限；不计时，不与任何模型候选同跑。
+
 ## 测试
 
 `tests/test_official_baseline.py`（全离线）：矩阵完整性与缺口如实性、形状/非有限/加速比门控、文档齐备性、本机 CANN 存在时的只读头文件双段签名与 `nm -D` 导出核验（无 CANN 自动跳过）、`KM_OFFICIAL_BUILD=1` 时的编译 + `ldd` 链接归属测试（仅授权主机）。运行：`PYTHONPATH=src python3 -m unittest discover -s tests -p test_official_baseline.py`。

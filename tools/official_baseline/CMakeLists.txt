@@ -21,3 +21,11 @@ target_include_directories(rmsnorm_official PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}" "${CANN_ROOT}/include")
 target_link_directories(rmsnorm_official PRIVATE "${CANN_ROOT}/lib64")
 target_link_libraries(rmsnorm_official PRIVATE ascendcl nnopbase opapi)
+
+# Same-buffer A/B/A retest binary (Issue #46). Same interface and link
+# attribution as the single-shot prototype; not executed by the tests.
+add_executable(rmsnorm_retest rmsnorm_retest.cpp)
+target_include_directories(rmsnorm_retest PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}" "${CANN_ROOT}/include")
+target_link_directories(rmsnorm_retest PRIVATE "${CANN_ROOT}/lib64")
+target_link_libraries(rmsnorm_retest PRIVATE ascendcl nnopbase opapi)

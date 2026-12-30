@@ -253,6 +253,60 @@ class VerifyRmsnormReference(unittest.TestCase):
         self.assertTrue(ok["ok"])
 
 
+class InputsDistinguishable(unittest.TestCase):
+    def test_distinct_pair_accepted(self):
+        a = [[1.0, 2.0]]
+        b = [[3.0, 0.5]]
+        self.assertTrue(ob.inputs_distinguishable(a, b))
+
+    def test_negation_only_rejected(self):
+        a = [[1.0, 2.0, 3.0, 4.0]]
+        self.assertFalse(ob.inputs_distinguishable(a, [[-v for v in a[0]]]))
+
+    def test_scale_only_rejected(self):
+        # y is scale-invariant up to epsilon; only rstd would differ.
+        a = [[1.0, 2.0]]
+        self.assertFalse(ob.inputs_distinguishable(a, [[2.0, 4.0]]))
+
+    def test_identical_rejected(self):
+        a = [[1.0, 2.0]]
+        self.assertFalse(ob.inputs_distinguishable(a, a))
+
+    def test_reviewer_counterexample_near_identical_rejected(self):
+        # PR #47 review: the old one-sided rule accepted these; the
+        # acceptance intervals overlap, so one output passed both rounds.
+        # Values are exact FP32, as the binary parses them.
+        import struct
+
+        def f32(v):
+            return struct.unpack("<f", struct.pack("<f", v))[0]
+
+        a = [[f32(0.0031623)] * 64]
+        b = [[f32(f32(0.0031623) * 1.000075)] * 64]
+        self.assertFalse(ob.inputs_distinguishable(a, b))
+        self.assertFalse(ob.inputs_distinguishable(b, a))
+
+    def test_planned_retest_inputs_distinguishable_all_widths(self):
+        # The planned device inputs (docs/OFFICIAL_BASELINES.md retest
+        # chapter): A = class 0 general, B = class 5 general, rows 8, all
+        # four widths, documented seed rule — must pass the disjoint-interval
+        # rule for every planned shape.
+        import random
+
+        for cols in (64, 128, 256, 512):
+            def gen(cls):
+                rng = random.Random(2042 * 1000003 + cols * 101 + cls)
+                return [[rng.uniform(-2.0, 2.0) for _ in range(cols)]
+                        for _ in range(8)]
+            self.assertTrue(ob.inputs_distinguishable(gen(0), gen(5)), cols)
+
+    def test_shape_mismatch_raises(self):
+        with self.assertRaises(ValueError):
+            ob.inputs_distinguishable([[1.0]], [[1.0, 2.0]])
+        with self.assertRaises(ValueError):
+            ob.inputs_distinguishable([], [])
+
+
 @unittest.skipIf(ob.find_cann() is None, "no local CANN installation")
 class CannReadOnlyChecks(unittest.TestCase):
     @classmethod
@@ -350,6 +404,24 @@ class OfficialPrototypeBuildAndLink(unittest.TestCase):
             self.assertIn(lib, text)
             self.assertNotIn(lib + " => not found", text)
         self.assertIn(str(self.cann), text)
+
+    def test_retest_binary_builds_and_links(self):
+        # Issue #46: the same-buffer A/B/A retest binary must build and link
+        # against the same three CANN libraries. Compile and attribution
+        # only; the binary is never executed by the tests.
+        build = subprocess.run(
+            ["cmake", "--build", str(self.build_dir), "--target", "rmsnorm_retest"],
+            capture_output=True, text=True, timeout=1800)
+        self.assertEqual(build.returncode, 0, build.stderr[-2000:])
+        self.assertTrue((self.build_dir / "rmsnorm_retest").is_file())
+        ldd = subprocess.run(
+            ["ldd", str(self.build_dir / "rmsnorm_retest")],
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual(ldd.returncode, 0, ldd.stderr)
+        for lib in ("libascendcl.so", "libnnopbase.so", "libopapi.so"):
+            self.assertIn(lib, ldd.stdout)
+            self.assertNotIn(lib + " => not found", ldd.stdout)
+        self.assertIn(str(self.cann), ldd.stdout)
 
 
 if __name__ == "__main__":

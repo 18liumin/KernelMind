@@ -151,6 +151,84 @@ int main() {
         check(r.ok, "all-zero row must pass");
     }
 
+    // Retest-mode checks (Issue #46). A = {1, 2}, B = {3, 0.5}: both y and
+    // rstd references differ well beyond the fixed tolerance.
+    {
+        const float xa[2] = {1.0f, 2.0f};
+        const float xb[2] = {3.0f, 0.5f};
+        check(official_baseline::inputs_distinguishable(xa, xb, 1, 2),
+              "distinct pair must be distinguishable in both outputs");
+        const float xneg[2] = {-1.0f, -2.0f};
+        check(!official_baseline::inputs_distinguishable(xa, xneg, 1, 2),
+              "negation-only pair must be rejected (rstd identical)");
+        const float xscale[2] = {2.0f, 4.0f};
+        check(!official_baseline::inputs_distinguishable(xa, xscale, 1, 2),
+              "scale-only pair must be rejected (y scale-invariant)");
+        check(!official_baseline::inputs_distinguishable(xa, xa, 1, 2),
+              "identical inputs must be rejected");
+        // FP64 references for the staleness simulations below.
+        double acc_a = 0.0;
+        for (int i = 0; i < 2; ++i) acc_a += double(xa[i]) * double(xa[i]);
+        const double rstd_a = 1.0 / std::sqrt(acc_a / 2.0 + official_baseline::kEpsilon);
+        double acc_b = 0.0;
+        for (int i = 0; i < 2; ++i) acc_b += double(xb[i]) * double(xb[i]);
+        const double rstd_b = 1.0 / std::sqrt(acc_b / 2.0 + official_baseline::kEpsilon);
+        const float y_a[2] = {float(xa[0] * rstd_a), float(xa[1] * rstd_a)};
+        const float y_b[2] = {float(xb[0] * rstd_b), float(xb[1] * rstd_b)};
+        const float rstd_a_f[1] = {float(rstd_a)};
+        const float rstd_b_f[1] = {float(rstd_b)};
+        // Host negative "old y": y computed for round A while x is round B.
+        // Finite but wrong: tolerance failures, no non-finite.
+        {
+            const official_baseline::VerifyResult r =
+                official_baseline::host_verify(xb, y_a, rstd_b_f, 1, 2);
+            check(!r.ok, "stale y must fail");
+            check(r.non_finite == 0, "stale y must be finite");
+            check(r.tolerance_failures > 0, "stale y must have tolerance failures");
+        }
+        // Host negative "old rstd": y correct for round B, rstd from A.
+        {
+            const official_baseline::VerifyResult r =
+                official_baseline::host_verify(xb, y_b, rstd_a_f, 1, 2);
+            check(!r.ok, "stale rstd must fail");
+            check(r.non_finite == 0, "stale rstd must be finite");
+            check(r.tolerance_failures > 0, "stale rstd must have tolerance failures");
+        }
+        // Host negative "unwritten y": the non-finite sentinel survived.
+        {
+            const float y_nan[2] = {official_baseline::output_sentinel(),
+                                    official_baseline::output_sentinel()};
+            const official_baseline::VerifyResult r =
+                official_baseline::host_verify(xb, y_nan, rstd_b_f, 1, 2);
+            check(!r.ok, "unwritten y (sentinel) must fail");
+            check(r.non_finite == 2, "unwritten y: both elements non-finite");
+        }
+        // Reviewer counterexample (PR #47 review): near-identical tiny
+        // constants. The old one-sided rule returned true; the acceptance
+        // intervals overlap, so one output passed both rounds. Must be
+        // rejected, in either order.
+        {
+            float near_a[64];
+            float near_b[64];
+            for (int i = 0; i < 64; ++i) {
+                near_a[i] = 0.0031623f;
+                near_b[i] = 0.0031623f * 1.000075f;
+            }
+            check(!official_baseline::inputs_distinguishable(near_a, near_b, 1, 64),
+                  "near-identical A/B (overlapping intervals) must be rejected");
+            check(!official_baseline::inputs_distinguishable(near_b, near_a, 1, 64),
+                  "near-identical A/B swapped order must be rejected");
+        }
+        // Host negative "unwritten rstd": the sentinel survived in rstd.
+        {
+            const float rstd_nan[1] = {official_baseline::output_sentinel()};
+            const official_baseline::VerifyResult r =
+                official_baseline::host_verify(xb, y_b, rstd_nan, 1, 2);
+            check(!r.ok, "unwritten rstd (sentinel) must fail");
+            check(r.non_finite == 1, "unwritten rstd: one non-finite");
+        }
+    }
+
     if (failures != 0) {
         std::fprintf(stderr, "host_verify_test: %d failure(s)\n", failures);
         return 1;
