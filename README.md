@@ -2,7 +2,20 @@
 
 面向昇腾 Ascend C 的算子研发实验框架。给定参考实现和输入约束，可以生成基线、评测自己的内核、搜索调度方案，并检查加速是否能在不同输入宽度上复现。
 
-**当前验证范围**　CPU 模拟已通过测试。[Atlas 910B4 首验](docs/NPU_RESULTS.md)记录了五个算子精度通过。后续动态库隔离改动待真机复测，尚无已确认的加速比。CPU 计时不能预测 NPU 性能。项目参考 [NVlabs/KDA](https://github.com/NVlabs/kda) 的任务组织和评测设计，独立实现，不是 NVIDIA 官方移植版。
+项目参考 [NVlabs/KDA](https://github.com/NVlabs/kda) 的任务组织和评测设计，由 KernelMind 独立实现。
+
+## NPU 开发路线图
+
+[实时里程碑](https://github.com/18liumin/KernelMind/milestones) · [开发分支](https://github.com/18liumin/KernelMind/tree/refactor/kda-npu) · [真机数据](https://github.com/18liumin/KernelMind/blob/refactor/kda-npu/docs/NPU_RESULTS.md) · [接手手册](https://github.com/18liumin/KernelMind/blob/refactor/kda-npu/docs/NEXT.md)
+
+| 阶段 | 目标与验收条件 |
+|---|---|
+| [M1 · 评测与性能分析](https://github.com/18liumin/KernelMind/milestone/1) | 910B4 已完成五个 FP32 算子的精度验证。RMSNorm 支持计时前换输入、混合尺度检查和严格续跑，msprof 报告可离线复核。 |
+| [M2 · 向量归约](https://github.com/18liumin/KernelMind/milestone/2) | [实验候选](https://github.com/18liumin/KernelMind/pull/30) 在固定四核下与 Kahan、plain 对照。先验证每个 64 元素段和同步，再进行四宽度交错计时。通过精度和性能验收后才考虑纳入搜索。 |
+| [M3 · 隔离执行与源码修复](https://github.com/18liumin/KernelMind/milestone/3) | 先在 Linux Docker 验证隔离与清理，再测试编译失败修复、预算耗尽、隐藏测试脱敏和中断恢复。 |
+| 后续方向 | 用独立算子和真实负载检验经验迁移，记录失败样本、达标所需次数和端到端收益。 |
+
+性能数据以各实验注明的项目基线为准。CPU 模拟只用于功能回归。最新进展见各里程碑关联的 Issue 和 PR。
 
 ## 五分钟跑通
 
