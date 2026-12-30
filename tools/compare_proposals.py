@@ -35,7 +35,6 @@ from kernelmind.knowledge import STAGES, select as select_knowledge  # noqa: E40
 LIMIT = 512 * 1024
 REQUIRED = ("task", "contract", "method", "sha256", "parent_sha256",
             "baseline_sha256", "model", "feedback")
-FIELDS = ("id", "task", "stage", "soc", "cann", "source", "text")
 HEX64 = re.compile(r"[0-9a-f]{64}")
 CARD_ID = re.compile(r"[a-zA-Z0-9._-]{1,64}")
 
@@ -165,7 +164,9 @@ def load(folder, expect_knowledge, task_expected=None, knowledge_path=None):
             if [c["id"] for c in hits] != [c.get("id") for c in proposed]:
                 raise NotComparable("matched card selection or order mismatch")
             for expected, actual in zip(hits, proposed):
-                if {k: expected.get(k) for k in FIELDS} != {k: actual.get(k) for k in FIELDS}:
+                # compare the complete card dicts: extra or renamed fields in the
+                # proposal are rejected, matching knowledge.select's strict schema
+                if expected != actual:
                     raise NotComparable("knowledge card content mismatch")
             knowledge_verified = True
     return dict(record=record, card_ids=matched, task=task,

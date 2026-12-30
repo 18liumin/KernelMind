@@ -383,6 +383,24 @@ class KnowledgeLibrary(Base):
         code, out, _ = self.audit_lib(lib, txt)
         self.assertEqual(out["reason"], "knowledge card content mismatch")
 
+    def test_proposal_card_extra_field_rejected(self):
+        lib, ctx = self.ctx_for([card()])
+        padded = knowledge_ctx([card() | {"extra": "field"}]) | {
+            "sha256": ctx["sha256"]}
+        extra = self.write("extra", CODE_ENABLED, knowledge=padded)
+        code, out, _ = self.audit_lib(lib, extra)
+        self.assertEqual(code, 1)
+        self.assertEqual(out["reason"], "knowledge card content mismatch")
+
+    def test_proposal_card_missing_field_rejected(self):
+        lib, ctx = self.ctx_for([card()])
+        hole = {k: v for k, v in card().items() if k != "text"}
+        truncated = knowledge_ctx([hole]) | {"sha256": ctx["sha256"]}
+        miss = self.write("holefield", CODE_ENABLED, knowledge=truncated)
+        code, out, _ = self.audit_lib(lib, miss)
+        self.assertEqual(code, 1)
+        self.assertEqual(out["reason"], "knowledge card content mismatch")
+
     def test_library_card_order_mismatch(self):
         a, b = card(cid="k.a"), card(cid="k.b")
         lib = self.library([b, a])
