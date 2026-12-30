@@ -1,6 +1,6 @@
 # 下一阶段开发手册 · v1.5
 
-M4 与 M3 并行。主线维护[知识卡接口与回归](KNOWLEDGE.md)，设备 Agent 按 [#31](https://github.com/18liumin/KernelMind/issues/31) 实现只读适配并核对本机证据。验收前不将外部资料加入默认流程。
+M4 与 M3 并行。[本地适配器](https://github.com/18liumin/KernelMind/pull/32#issuecomment-8211312118)已合入，使用自写样例。[上游来源核验与提案联测](https://github.com/18liumin/KernelMind/issues/33)待完成，未导入第三方正文。 设备 Agent 负责验证，主线复核来源、提示词与提案记录。输出使用独立可信目录，避免并发替换。
 
 接手基线为 `refactor/kda-npu` 分支的 `5dabab5`（已合并 910B4 首验修复和源码提案）。任务进度见下表。接手时先检查最新提交和工作区，再更新下表。已有真机且目标是调试当前版本的 Agent 可直接按 [NPU 手册](NPU_HANDOFF.md) 开工，无需等待 v1.5。
 
