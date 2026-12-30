@@ -1,0 +1,193 @@
+"""Offline tests for the official aclnn interface matrix (Issue #42).
+
+Covers, fully offline (no device, no generated source executed, no model):
+matrix integrity for the five FP32 tasks against the module's declared
+ground truth, shape / finiteness / acceleration-ratio gating for the
+official RMSNorm prototype, and — when a local CANN installation is present —
+read-only verification that the recorded headers declare both aclnn segments
+and that both segments are exported by the official library (nm -D only).
+The optional build + link-attribution check runs only when the caller
+explicitly sets KM_OFFICIAL_BUILD=1 on the authorized host.
+"""
+
+import math
+import os
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "src"))
+
+import official_baseline as ob  # noqa: E402
+
+TASKS = ("add", "reducesum", "rmsnorm", "silu", "softmax")
+
+
+class MatrixIntegrity(unittest.TestCase):
+    def test_five_tasks_present(self):
+        self.assertEqual(tuple(sorted(ob.OFFICIAL_MATRIX)), TASKS)
+
+    def test_required_fields_non_empty(self):
+        for task, entry in ob.OFFICIAL_MATRIX.items():
+            for field in ob.FIELDS:
+                self.assertIn(field, entry, (task, field))
+                if field == "byproducts":
+                    self.assertIsInstance(entry[field], list, (task, field))
+                elif field == "gaps":
+                    self.assertIsInstance(entry[field], list, (task, field))
+                    for gap in entry[field]:
+                        self.assertTrue(gap.strip(), (task, field))
+                else:
+                    self.assertTrue(str(entry[field]).strip(), (task, field))
+
+    def test_two_segment_names_match_interface(self):
+        for task, entry in ob.OFFICIAL_MATRIX.items():
+            self.assertTrue(entry["get_workspace_size"].startswith(entry["interface"]),
+                            task)
+            self.assertEqual(entry["execute"], entry["interface"], task)
+
+    def test_rmsnorm_gaps_state_gamma_and_rstd(self):
+        joined = " ".join(ob.OFFICIAL_MATRIX["rmsnorm"]["gaps"])
+        self.assertIn("gamma", joined)
+        self.assertIn("rstd", joined)
+        byproducts = " ".join(ob.OFFICIAL_MATRIX["rmsnorm"]["byproducts"])
+        self.assertIn("rstdOut", byproducts)
+
+    def test_docs_matrix_lists_all_tasks(self):
+        doc = (ROOT / "docs" / "OFFICIAL_BASELINES.md").read_text(encoding="utf-8")
+        for task in TASKS:
+            self.assertIn(task, doc)
+        self.assertIn("aclnnRmsNorm", doc)
+
+
+class ValidationGating(unittest.TestCase):
+    def test_valid_shape(self):
+        self.assertEqual(ob.validate_shape(8, 512), (8, 512))
+
+    def test_reject_bad_shapes(self):
+        for bad in ((0, 512), (8, 0), (-1, 4), (8, -4)):
+            with self.assertRaises(ValueError):
+                ob.validate_shape(*bad)
+
+    def test_reject_non_integer_shapes(self):
+        for bad in ((8.0, 512), ("8", 512), (8, None)):
+            with self.assertRaises(TypeError):
+                ob.validate_shape(*bad)
+
+    def test_reject_bool_shape(self):
+        with self.assertRaises(TypeError):
+            ob.validate_shape(True, 512)
+
+    def test_all_finite(self):
+        self.assertTrue(ob.all_finite([0.0, 1.5, -3.25, 1e30]))
+        self.assertFalse(ob.all_finite([0.0, float("nan")]))
+        self.assertFalse(ob.all_finite([float("inf"), 1.0]))
+        self.assertFalse(ob.all_finite([float("-inf")]))
+
+
+class AccelerationRatioGating(unittest.TestCase):
+    def test_comparable_ratio(self):
+        self.assertAlmostEqual(ob.acceleration_ratio(20.0, 10.0, True), 2.0)
+
+    def test_incomparable_refuses_ratio(self):
+        self.assertIsNone(ob.acceleration_ratio(20.0, 10.0, False))
+
+    def test_bad_timings_refuse_ratio(self):
+        for baseline, official in ((None, 1.0), (1.0, None), (0.0, 1.0), (1.0, 0.0),
+                                   (-1.0, 1.0), (float("nan"), 1.0), (1.0, float("inf"))):
+            self.assertIsNone(ob.acceleration_ratio(baseline, official, True))
+
+    def test_non_numeric_refuses_ratio(self):
+        self.assertIsNone(ob.acceleration_ratio("20", 10.0, True))
+        self.assertIsNone(ob.acceleration_ratio(True, 10.0, True))
+
+
+@unittest.skipIf(ob.find_cann() is None, "no local CANN installation")
+class CannReadOnlyChecks(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cann = ob.find_cann()
+
+    def test_version_recorded(self):
+        self.assertTrue(ob.VERSION.startswith("CANN 8.5.0"), ob.VERSION)
+
+    def test_matrix_headers_are_underscored_names(self):
+        for task, entry in ob.OFFICIAL_MATRIX.items():
+            self.assertRegex(entry["header"], r"^aclnn_[a-z0-9_]+\.h$")
+
+    def test_all_headers_exist_with_both_segments(self):
+        result = ob.verify_headers(self.cann)
+        for task in TASKS:
+            self.assertTrue(result[task]["header"], task)
+            self.assertTrue(result[task]["get_workspace_size"], task)
+            self.assertTrue(result[task]["execute"], task)
+
+    def test_rmsnorm_header_signature_shape(self):
+        text = ob.header_path(self.cann, "rmsnorm").read_text(encoding="utf-8")
+        self.assertIn(
+            "aclnnRmsNormGetWorkspaceSize(\n"
+            "    const aclTensor *x,\n"
+            "    const aclTensor *gamma,\n"
+            "    double epsilon,\n"
+            "    const aclTensor *yOut,\n"
+            "    const aclTensor *rstdOut,",
+            text,
+        )
+
+    def test_library_exports_both_segments(self):
+        result = ob.verify_symbols(self.cann)
+        if result is None:  # nm unavailable on this host — record and skip
+            self.skipTest("nm unavailable")
+        for task in TASKS:
+            self.assertTrue(result[task]["get_workspace_size"], task)
+            self.assertTrue(result[task]["execute"], task)
+
+
+@unittest.skipIf(os.environ.get("KM_OFFICIAL_BUILD") != "1",
+                 "set KM_OFFICIAL_BUILD=1 on the authorized host to build")
+class OfficialPrototypeBuildAndLink(unittest.TestCase):
+    """Build the official prototype and verify link attribution (ldd).
+
+    Compilation only; the produced binary is never executed here.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cann = ob.find_cann()
+        if cls.cann is None:
+            raise unittest.SkipTest("no local CANN installation")
+        cls.build_dir = ROOT / "build" / "official_baseline"
+        cls.build_dir.mkdir(parents=True, exist_ok=True)
+        env = dict(os.environ, ASCEND_HOME_PATH=str(cls.cann))
+        config = subprocess.run(
+            ["cmake", "-S", str(ROOT / "tools" / "official_baseline"),
+             "-B", str(cls.build_dir), "-DCMAKE_BUILD_TYPE=Release"],
+            capture_output=True, text=True, timeout=600, env=env)
+        if config.returncode != 0:
+            raise AssertionError(config.stderr[-2000:])
+        build = subprocess.run(
+            ["cmake", "--build", str(cls.build_dir), "--target", "rmsnorm_official"],
+            capture_output=True, text=True, timeout=1800, env=env)
+        if build.returncode != 0:
+            raise AssertionError(build.stderr[-2000:])
+
+    def test_binary_exists(self):
+        self.assertTrue((self.build_dir / "rmsnorm_official").is_file())
+
+    def test_link_attribution_via_ldd(self):
+        ldd = subprocess.run(
+            ["ldd", str(self.build_dir / "rmsnorm_official")],
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual(ldd.returncode, 0, ldd.stderr)
+        text = ldd.stdout
+        for lib in ("libascendcl.so", "libopapi.so"):
+            self.assertIn(lib, text)
+            self.assertNotIn(lib + " => not found", text)
+        self.assertIn(str(self.cann), text)
+
+
+if __name__ == "__main__":
+    unittest.main()

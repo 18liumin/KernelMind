@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.16)
+project(official_baseline LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+set(CANN_ROOT "$ENV{ASCEND_HOME_PATH}")
+if("${CANN_ROOT}" STREQUAL "")
+  message(FATAL_ERROR "ASCEND_HOME_PATH must point at the CANN toolkit root")
+endif()
+if(NOT EXISTS "${CANN_ROOT}/include/aclnnop/aclnn_rms_norm.h")
+  message(FATAL_ERROR "aclnnRmsNorm header not found under ASCEND_HOME_PATH")
+endif()
+
+add_executable(rmsnorm_official rmsnorm_official.cpp)
+target_include_directories(rmsnorm_official PRIVATE "${CANN_ROOT}/include")
+target_link_directories(rmsnorm_official PRIVATE "${CANN_ROOT}/lib64")
+target_link_libraries(rmsnorm_official PRIVATE ascendcl nnopbase opapi)

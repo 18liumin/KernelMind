@@ -1,0 +1,62 @@
+# M6 · 910B4 官方接口矩阵与 RMSNorm 对照原型
+
+针对五个 FP32 任务（`add`、`reducesum`、`rmsnorm`、`silu`、`softmax`），在获准的 910B4 / CANN 8.5.0（aarch64-linux）环境**只读**核对本机 aclnn 头文件、`libopapi.so` 导出符号可查文档，整理接口矩阵。本页初版仅离线核对与官方原型编译、链接归属核验，**不启动设备执行**，不执行任何模型产物，不改默认路径。
+
+## 接口核对方式
+
+- 头文件：`$ASCEND_HOME_PATH/include/aclnnop/aclnn_<op>.h`（两段式：`…GetWorkspaceSize` + 执行段）；
+- 导出符号：仅对官方库 `libopapi.so` 运行 `nm -D`（只读，不执行被检对象）；
+- 结构化数据：`tools/official_baseline/__init__.py` 的 `OFFICIAL_MATRIX`；离线测试 `tests/test_official_baseline.py` 校验矩阵完整性、五任务头文件双段签名、`libopapi.so` 双段导出。
+
+## 官方接口矩阵
+
+| 任务 | 官方接口 | 第一段（workspaceSize） | 第二段（执行） |
+|---|---|---|---|
+| add | `aclnnAdd` | `aclnnAddGetWorkspaceSize(self, other, alpha, out, …)` | `aclnnAdd(workspace, …, stream)` |
+| reducesum | `aclnnReduceSum` | `aclnnReduceSumGetWorkspaceSize(self, dims, keepDims, dtype, out, …)` | `aclnnReduceSum(…)` |
+| rmsnorm | `aclnnRmsNorm` | `aclnnRmsNormGetWorkspaceSize(x, gamma, epsilon, yOut, rstdOut, …)` | `aclnnRmsNorm(…)` |
+| silu | `aclnnSilu` | `aclnnSiluGetWorkspaceSize(self, out, …)` | `aclnnSilu(…)` |
+| softmax | `aclnnSoftmax` | `aclnnSoftmaxGetWorkspaceSize(self, dim, out, …)` | `aclnnSoftmax(…)` |
+
+逐任务口径（dtype/轴/布局/广播/输出/副产物/缺口）见 `OFFICIAL_MATRIX`，测试强制缺口如实列出。摘要：
+
+- **add**：元素级，ND 行主序，同形输入；官方广播语义支持不等形状（任务只用同形）。缺口：`alpha` 必填（单位标量 1.0，额外标量分配），主输出即任务公式。
+- **reducesum**：`dims` IntArray 末轴，`keepDims` 可选，`dtype` 必填（ACL_FLOAT）。缺口：任务行输出 `(rows, 1)` 与 `keepDims=True` 的布局等价、`keepDims=False` 的 `(rows,)` 形状归约，须在后续数值运行确认（本轮不运行）。
+- **rmsnorm**：末轴归一，`x` `(rows, cols)`，`gamma` `(cols,)` 按行广播，`epsilon` double。**`gamma` 必填**（任务无缩放 → 单位 gamma，`cols` 个 1.0，额外分配与填充）；**`rstdOut` 为必填副产物**（`rows` 个 float，额外分配），即使任务只消费 `y`。主输出等价（`y = x·rstd·gamma`，`gamma=1` 即任务公式）**不代表完整接口等价**：gamma 与 rstd 是官方接口要求的额外工作量。
+- **silu**：元素级，同形 ND。官方核内 `exp` 实现细节头文件不可见，数值界只能在后续运行中界定。
+- **softmax**：`dim` int64（末轴，负索引按官方语义）。核内最大值减法策略与累加次序不可见，同理。
+
+**通用缺口**：头文件不给出核内累加次序与数值实现，仅靠头文件无法证明数值等价；本轮不运行设备，等价性留待后续验收（见下）。`nm -D` 只证明符号存在，不证明语义。
+
+## RMSNorm 官方原型（tools/official_baseline/rmsnorm_official.cpp）
+
+独立可执行原型，按两段式调用 `aclnnRmsNorm`：单位 gamma、`epsilon=1e-5`、`yOut`/`rstdOut` 双输出；主机侧 FP64 参考按任务公式 `x/sqrt(mean(x*x)+1e-5)` 逐元素核对，输出 `max_abs_y` / `max_abs_rstd` 与脱敏摘要 JSON。主机侧先做形状校验（rows/cols 正整数、上限保护）与非有限值扫描，**错误形状、NaN/Inf 输入在任何设备调用前退出非零，不产生计时**。`KM_DEVICE` 环境变量选择逻辑卡。
+
+本轮仅编译与链接归属核验，**未在设备上执行**。
+
+### 编译（只编译，不运行）
+
+```sh
+cd <仓库根>
+cmake -S tools/official_baseline -B build/official_baseline \
+  -DCMAKE_BUILD_TYPE=Release
+cmake --build build/official_baseline --target rmsnorm_official
+ldd build/official_baseline/rmsnorm_official   # 归属核验：libascendcl.so / libopapi.so 须解析到本机 CANN 目录，无 not found
+```
+
+或显式：`KM_OFFICIAL_BUILD=1 PYTHONPATH=src python3 -m unittest -v tests.test_official_baseline`（执行含编译与 ldd 归属的测试，不运行二进制）。
+
+## 后续验收设计（待复审后才执行）
+
+同卡、同输入、同流，逐条：
+
+1. **形状**：8 行与尾行（rows=8）配 `cols ∈ {64, 128, 256, 512}`；含换输入（A→B→A 三段）与 OOD 行（全零 / epsilon 主导 / 大常量 / 单点突出，取自现有 `verify.py::ood_rows`）。
+2. **参考**：FP64 主机参考先逐元素 `max_abs` / `mean_abs`，先精度后计时；`rstdOut` 一并核对。精度不过禁止计时。
+3. **计时边界分栏**（缺一不可）：workspace 申请（`GetWorkspaceSize` + `aclrtMalloc`）、准备（H2D 拷贝）、预热、`aclrtSynchronizeStream` 同步、D2H 拷贝、计时区间。**主机同步**与**设备事件（event）计时**分栏各自记录；对比仅在同等分栏内进行。
+4. **对照**：官方原型与本项目基线/候选经复审后才跑同口径交错配对（沿用交错配对协议）；**任何一侧错误形状、非有限输出或检查未过即不可比，禁止计算加速比**（`official_baseline.acceleration_ratio` 对不可比返回空）。主输出等价不构成完整接口等价结论，不作知识或质量归因。
+
+## 测试
+
+`tests/test_official_baseline.py`（全离线）：矩阵完整性与缺口如实性、形状/非有限/加速比门控、文档齐备性、本机 CANN 存在时的只读头文件双段签名与 `nm -D` 导出核验（无 CANN 自动跳过）、`KM_OFFICIAL_BUILD=1` 时的编译 + `ldd` 链接归属测试（仅授权主机）。运行：`PYTHONPATH=src python3 -m unittest discover -s tests -p test_official_baseline.py`。
+
+链接口径：libascendcl + libnnopbase（`aclCreateTensor` 所在）+ libopapi；头文件用 `$ASCEND_HOME_PATH/include`（`acl/acl_base.h`、`acl/acl_rt.h`、`aclnnop/aclnn_rms_norm.h`）。
