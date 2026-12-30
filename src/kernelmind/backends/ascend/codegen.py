@@ -82,11 +82,6 @@ VECTOR_MEAN = """const int32_t krep{i} = (int32_t)(n / 64);
         Duplicate({dst}, s{i}/float(int(n)), n);"""
 
 
-# module-private sentinel: never equal to the public "vector" string, so plain
-# generate() (and every replay/search/eval path that funnels into it) rejects
-# reduction="vector"; only generate_vector_experiment passes the sentinel.
-_VECTOR = "vector-experiment"
-
 # agreed experimental schedule from Issue #29 / PR #30 review
 VECTOR_SCHEDULE = (4, "stride", False)
 
@@ -96,8 +91,10 @@ def generate_vector_experiment(blocks=4, layout="stride", skip_y=False):
 
     The *only* entry point that can produce a vector-reduction kernel: fixed to
     the rmsnorm baseline plan (no external plan is accepted) and to the agreed
-    schedule blocks=4/stride/skip_y=False. Plain generate() -- and thus replay,
-    search, submit and evaluation -- rejects reduction="vector".
+    schedule blocks=4/stride/skip_y=False. The vector mode of the private
+    emitter (_emit) is a boolean that only this function passes, so no
+    reduction string value -- and no schedule loaded from JSON via replay,
+    search, submit or evaluation -- can reach it (second PR #30 review).
     """
     name = "rmsnorm"
     if (blocks, layout, skip_y) != VECTOR_SCHEDULE:
@@ -105,28 +102,36 @@ def generate_vector_experiment(blocks=4, layout="stride", skip_y=False):
             "vector experiment is fixed to the agreed schedule blocks=4/stride/skip_y=False"
         )
     plan = REGISTRY[name].baseline
-    return generate(
-        name, plan, blocks=blocks, layout=layout, reduction=_VECTOR, skip_y=skip_y
-    )
+    return _emit(name, plan, blocks, layout, None, skip_y, vector=True)
 
 
 def generate(name, plan, blocks=1, layout="stride", reduction="kahan", skip_y=False):
+    """Reduction accepts only "kahan"/"plain".
+
+    The experimental vector candidate deliberately has NO reduction-string
+    spelling: every string (including "vector" and "vector-experiment") is
+    rejected here, and the vector mode of the private emitter is a boolean
+    that only generate_vector_experiment passes.
+    """
+    return _emit(name, plan, blocks, layout, reduction, skip_y, vector=False)
+
+
+def _emit(name, plan, blocks, layout, reduction, skip_y, vector):
     validate(name, plan)
     if type(blocks) is not int or blocks not in (1, 2, 4, 8) or layout not in ("stride", "range"):
         raise ValueError("unsupported block schedule")
     if type(skip_y) is not bool or (skip_y and spec(name).binary):
         raise ValueError("invalid reduction or input layout")
-    if reduction == _VECTOR:
-        # internal experimental path: reachable only via generate_vector_experiment
+    if vector:
+        # internal experimental path: reachable only via generate_vector_experiment,
+        # which passes the private vector boolean (never a reduction string)
         if any(i[0] in ("sum", "max") for i in plan):
             raise ValueError("vector reduction only supports mean (Issue #29, rmsnorm)")
-    elif reduction in ("kahan", "plain"):
-        pass
-    elif reduction == "vector":
-        raise ValueError(
-            'vector reduction is experiment-only; use codegen.generate_vector_experiment (Issue #29)'
-        )
-    else:
+    elif reduction not in ("kahan", "plain"):
+        if reduction == "vector":
+            raise ValueError(
+                'vector reduction is experiment-only; use codegen.generate_vector_experiment (Issue #29)'
+            )
         raise ValueError("invalid reduction or input layout")
     loop = (
         "for(uint32_t r=core; r<rows; r+=KM_BLOCKS)"
@@ -136,7 +141,7 @@ def generate(name, plan, blocks=1, layout="stride", reduction="kahan", skip_y=Fa
     header = HEADER.replace("SLOTS", str(len(plan) + 2)).replace("ROW_LOOP", loop)
     if skip_y:
         header = header.replace("DataCopy(y, gy[r*n], n);", "")
-    if reduction == _VECTOR:
+    if vector:
         header = header.replace("auto y = mem[n];", "auto y = mem[n];\n" + WIDTH_GUARD)
     lines = [f"#define KM_BLOCKS {blocks}\n" + header]
     for i, (op, *refs) in enumerate(plan):
@@ -153,7 +158,7 @@ def generate(name, plan, blocks=1, layout="stride", reduction="kahan", skip_y=Fa
                 op
             ]
             code = f"{fn}({dst}, {a}, {k}, n);"
-        elif op == "mean" and reduction == _VECTOR:
+        elif op == "mean" and vector:
             code = VECTOR_MEAN.format(i=i, dst=dst, a=a)
         else:
             acc = f"s{i}"
