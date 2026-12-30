@@ -2,7 +2,9 @@
 
 M4 离线接口已合入 `5276ac9`。[离线联测](https://github.com/18liumin/KernelMind/pull/34#issuecomment-8211811067)已通过，使用合成快照与模拟模型。上游官方身份未证实，未导入第三方正文。
 
-M5 与 M3 并行。[RMSNorm 模拟对照](https://github.com/18liumin/KernelMind/pull/40#issuecomment-8213700438)已通过，专项 50/50。[主线真实模型实验](https://github.com/18liumin/KernelMind/issues/41)待确认模型和外发范围，尚无质量或性能结论。 设备 Agent 保持离线，等候源码审查后的独立任务。
+M5 [首次真实配对](PROPOSAL_AB.md)已完成源码审查，等待隔离验证。保留大数平方溢出探针，勿将单次提案差异归因为知识收益。
+
+M6 [设备任务 #42](https://github.com/18liumin/KernelMind/issues/42) 先核查五项官方接口及 RMSNorm 编译链接，主线按[验收手册](BENCHMARK.md)复核后再安排真机对照。
 
 接手基线为 `refactor/kda-npu` 分支的 `5dabab5`（已合并 910B4 首验修复和源码提案）。任务进度见下表。接手时先检查最新提交和工作区，再更新下表。已有真机且目标是调试当前版本的 Agent 可直接按 [NPU 手册](NPU_HANDOFF.md) 开工，无需等待 v1.5。
 
