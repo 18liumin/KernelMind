@@ -101,3 +101,25 @@ demo 为只读示例，不对其续跑。包内不含编译产物、凭据或历
 **CLI 回归测试**：`tests/test_cli_strict.py` 4 项——非 rmsnorm `--strict` 参数期拒绝且无目录创建；三种不匹配续跑（普通→严格、严格→普通、旧缺键→严格）拒绝且原 state 逐字节不变；严格→严格续跑放行并真实执行（行含 strict_swap3/strict_ood 或 passed）；旧缺键普通续跑放行。另有端到端复现：先 `run rmsnorm --budget 1 --repeats 1` 再 `--resume --strict` 被拒、state 不变；`run add --strict` 参数期拒绝。
 
 **续跑用法**：续跑须重复原 `--strict` 设置；切换严格模式（含旧无键实验引入严格）请新开实验目录，避免旧候选未经严格校验进入严格排名。全套 123 项、116 项通过、7 项跳过（通过数已扣除跳过项）。
+
+
+## 2026-12-30 · v1.9 · 离线解析 msprof op_summary（单设备单流 km_op）
+
+按主线 Issue #25 意见新增 `tools/parse_op_summary.py`：仅用标准库离线读取已导出的 msprof op_summary CSV，不执行任何程序、不重跑采集、不触碰在线判定与计时排名。限定单设备、单流、固定目标算子 km_op（Op Name/OP Type）与 AI_VECTOR_CORE（Task Type）；必列列名与单位严格匹配（`Device_id`、`Task ID`、`Stream ID`、`Op Name`、`OP Type`、`Task Type`、`Task Start Time(us)`、`Task Duration(us)`），缺列或单位被改名即拒绝；Task Start Time(us) 按数值排序且须唯一无歧义，Task Duration(us) 须为有限正值；任务总数必须等于 7×repeats+2（预热 1 次 + 7×repeats 次计时 + 换输入 1 次），按首尾去除预热与换输入后对剩余 Task Duration(us) 输出中位数与有效数量。
+
+用法：`python tools/parse_op_summary.py <op_summary.csv> --repeats 10`。成功输出单行脱敏 JSON，如 `{"repeats": 10, "task_count": 72, "valid_count": 70, "median_duration_us": 97.702}`；失败输出固定原因并退出码 1（cannot read csv / missing columns / unit mismatch / empty csv / unexpected op / multiple devices / mixed stream / duplicate or ambiguous start time / non-finite value / invalid number / non-positive duration / unexpected task count），错误输出不回显输入文件中的任何数值或路径。
+
+`tests/test_parse_op_summary.py` 23 项合成乱序数据测试覆盖正常分支（repeats 10/3 乱序精确中位数与有效数断言、字段空白填充容差、逆序等价）与全部拒绝分支（缺列、单位改名、空文件、不可读、非目标算子名/算子类型/任务类型、多设备、混流、重复开始时间、非有限开始时间或时长、非法数值、非正时长、数量过少/过多）及 CLI 行为（成功退出 0、失败退出 1 且输出脱敏、缺 `--repeats` 拒绝）。全套 146 项、139 项通过、7 项跳过（通过数已扣除跳过项）。设备端回放 #24 两个留存 op_summary：各 72 任务、有效 70、中位 97.702 与 25.3205 µs，与 #24 回执一致；原始 CSV 仅保留在设备端。
+
+
+## 2026-12-30 · v1.10 · op_summary 解析复审修复（重复列/行宽/空标识/坏文件/中位数溢出）
+
+按主线对 PR #26（b423bdd）与 #25 派发意见的复审修复，默认输出协议不变，`tools/parse_op_summary.py` 修正五点：
+
+1. **重复必需列**：表头中任一必需列出现不止一次即拒绝（`duplicate columns`），消除 csv.DictReader 对重名列静默覆盖（一列填 1、另一列填 999 时误收后者为中位数来源）的盲区。
+2. **行宽**：每条数据行字段数必须与表头一致（`row width mismatch`），多余或缺失字段均拒绝。
+3. **必需标识非空**：Device_id / Task ID / Stream ID 等必需列留空即拒绝（`empty required field`）。
+4. **坏文件捕获**：读取阶段统一捕获 `OSError`、`UnicodeDecodeError` 与 `csv.Error`（如超限字段），以固定错误 `cannot read csv` 退出，不回显路径或文件内容。
+5. **中位数溢出**：中位数改为溢出安全计算（偶数个取 `lo + (hi - lo) / 2`，输入先按数值排序），并在最终结果非有限时报固定错误 `median overflow`；`1e308` 级时长输出保持标准 JSON（不再出现 `Infinity`）。
+
+新增负例与边界测试：重复必需列（双 Task Duration(us) 回归）、行宽多/少一字段、Device_id/Stream ID/Task ID 空/空白、非法编码字节、超限字段、`_median` 安全配对；CLI 测试断言 1e308 等长场景输出可被严格 `json.loads`（`parse_constant` 拒绝非标准常量）解析且中位数有限。专项 33 项全过；全套 156 项、149 项通过、7 项跳过（通过数已扣除跳过项）。设备端回放 #24 两个留存 op_summary 不变：各 72 任务、有效 70、中位 97.702 与 25.3205 µs。
