@@ -11,6 +11,12 @@ imply quality.
 Exit codes: 0 comparable; 1 conditions not met; 2 malformed, tampered or unsafe input.
 Bad JSON, non-UTF-8 data, wrong types and read errors all exit 2 with a fixed,
 sanitized message — never a traceback.
+
+With the optional --knowledge FILE, the original card library is recomputed via
+knowledge.select (enabled side's task/stage/soc/cann) and the file digest and the
+full ordered hit list are compared field by field against the proposal's record.
+Library consistency is stated separately and never presented as proof that the
+model used the cards or improved performance.
 """
 
 import hashlib
@@ -24,11 +30,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from kernelmind.judge.checks import contract  # noqa: E402
 from kernelmind.backends.ascend.codegen import generate  # noqa: E402
 from kernelmind.tasks import REGISTRY  # noqa: E402
-from kernelmind.knowledge import STAGES  # noqa: E402
+from kernelmind.knowledge import STAGES, select as select_knowledge  # noqa: E402
 
 LIMIT = 512 * 1024
 REQUIRED = ("task", "contract", "method", "sha256", "parent_sha256",
             "baseline_sha256", "model", "feedback")
+FIELDS = ("id", "task", "stage", "soc", "cann", "source", "text")
 HEX64 = re.compile(r"[0-9a-f]{64}")
 CARD_ID = re.compile(r"[a-zA-Z0-9._-]{1,64}")
 
@@ -65,7 +72,7 @@ def read_record(folder):
     source_raw, _ = read_bytes(folder, "kernel.cpp")
     try:
         record = json.loads(meta_raw, object_pairs_hook=unique)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+    except (ValueError, RecursionError, UnicodeDecodeError):
         raise Malformed("proposal is not valid JSON") from None
     if not isinstance(record, dict):
         raise Malformed("expected a proposal object")
@@ -85,7 +92,7 @@ def read_record(folder):
     return record
 
 
-def load(folder, expect_knowledge, task_expected=None):
+def load(folder, expect_knowledge, task_expected=None, knowledge_path=None):
     record = read_record(folder)
     task = record["task"]
     if task_expected is not None and task != task_expected:
@@ -107,6 +114,7 @@ def load(folder, expect_knowledge, task_expected=None):
             raise NotComparable("enabled proposal records no knowledge")
         raise NotComparable("first proposal must be knowledge-disabled")
     matched = []
+    knowledge_verified = False
     if expect_knowledge:
         context = record["knowledge"]
         if not isinstance(context, dict):
@@ -139,17 +147,55 @@ def load(folder, expect_knowledge, task_expected=None):
                 matched.append(cid)
         if not matched:
             raise NotComparable("no knowledge card matches the task and environment")
-    return dict(record=record, card_ids=matched, task=task)
+        if knowledge_path is not None:
+            # optional: recompute the card library with knowledge.select and compare
+            # the digest and the full ordered hit list field by field
+            try:
+                recomputed = select_knowledge(knowledge_path, task,
+                                              context["stage"], context["soc"],
+                                              context["cann"])
+            except (OSError, ValueError, RecursionError):
+                raise Malformed("invalid knowledge library") from None
+            if recomputed["sha256"] != context["sha256"]:
+                raise NotComparable("knowledge file digest mismatch")
+            hits = recomputed["cards"]
+            if not hits:
+                raise NotComparable("knowledge library has no matching cards")
+            proposed = context["cards"]
+            if [c["id"] for c in hits] != [c.get("id") for c in proposed]:
+                raise NotComparable("matched card selection or order mismatch")
+            for expected, actual in zip(hits, proposed):
+                if {k: expected.get(k) for k in FIELDS} != {k: actual.get(k) for k in FIELDS}:
+                    raise NotComparable("knowledge card content mismatch")
+            knowledge_verified = True
+    return dict(record=record, card_ids=matched, task=task,
+                knowledge_verified=knowledge_verified)
 
 
 def main(argv=None):
-    argv = sys.argv[1:] if argv is None else argv
-    if len(argv) != 2:
-        print(json.dumps({"comparable": False, "error": "usage: compare_proposals.py DISABLED ENABLED"}))
+    args = list(sys.argv[1:] if argv is None else argv)
+    knowledge_path = None
+    positional = []
+    i = 0
+    while i < len(args):
+        if args[i] == "--knowledge":
+            if knowledge_path is not None or i + 1 >= len(args):
+                print(json.dumps({"comparable": False,
+                                  "error": "usage: compare_proposals.py [--knowledge FILE] DISABLED ENABLED"}))
+                return 2
+            knowledge_path = Path(args[i + 1])
+            i += 2
+        else:
+            positional.append(args[i])
+            i += 1
+    if len(positional) != 2:
+        print(json.dumps({"comparable": False,
+                          "error": "usage: compare_proposals.py [--knowledge FILE] DISABLED ENABLED"}))
         return 2
     try:
-        disabled = load(Path(argv[0]), expect_knowledge=False)
-        enabled = load(Path(argv[1]), expect_knowledge=True, task_expected=disabled["task"])
+        disabled = load(Path(positional[0]), expect_knowledge=False)
+        enabled = load(Path(positional[1]), expect_knowledge=True,
+                       task_expected=disabled["task"], knowledge_path=knowledge_path)
         d, e = disabled["record"], enabled["record"]
         for field, reason in (("model", "model identifiers differ"),
                               ("feedback", "feedback differs"),
@@ -158,6 +204,16 @@ def main(argv=None):
                               ("baseline_sha256", "baseline digests differ")):
             if d[field] != e[field]:
                 raise NotComparable(reason)
+        if enabled["knowledge_verified"]:
+            knowledge_sha256 = "verified against the supplied card library"
+            self_reported = ["model", "feedback", "parent_sha256"]
+            extra = ("; card library consistency does not prove the model used the "
+                     "cards or improved performance")
+        else:
+            knowledge_sha256 = ("self-reported, not verified: original card library "
+                                "not supplied")
+            self_reported = ["model", "feedback", "parent_sha256", "knowledge_sha256"]
+            extra = ""
         result = dict(
             comparable=True,
             reason="same task, public contract, baseline, parent and feedback; codex "
@@ -165,10 +221,11 @@ def main(argv=None):
             task=disabled["task"],
             card_ids=enabled["card_ids"],
             source_changed=d["sha256"] != e["sha256"],
-            verified=dict(source_digests=True, public_contract=True, baseline_digest=True),
-            self_reported_only=["model", "feedback", "parent_sha256", "knowledge_sha256"],
-            knowledge_sha256="self-reported, not verified: original card library not supplied",
-            note="a different source is not evidence of quality improvement",
+            verified=dict(source_digests=True, public_contract=True, baseline_digest=True,
+                          knowledge_digest=enabled["knowledge_verified"]),
+            self_reported_only=self_reported,
+            knowledge_sha256=knowledge_sha256,
+            note="a different source is not evidence of quality improvement" + extra,
         )
         code = 0
     except NotComparable as exc:

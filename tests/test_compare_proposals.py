@@ -19,6 +19,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -301,6 +302,187 @@ class MalformedInput(Base):
         arr = self.write("arr", CODE_ENABLED, raw_meta=json.dumps(text))
         code, out, _ = self.run_audit(enabled=arr)
         self.assertIn("unknown task", out["error"])
+
+
+class KnowledgeLibrary(Base):
+    """--knowledge FILE: recompute the card library and verify digest + ordered hits."""
+
+    def library(self, cards, name="lib.json"):
+        path = self.root / name
+        path.write_bytes(json.dumps(cards).encode())
+        return path
+
+    def ctx_for(self, cards, name="lib.json"):
+        path = self.library(cards, name)
+        raw = path.read_bytes()
+        return path, knowledge_ctx(cards) | {"sha256": hashlib.sha256(raw).hexdigest()}
+
+    def audit_lib(self, lib, enabled=None):
+        argv = [str(self.disabled), str(enabled or self.enabled),
+                "--knowledge", str(lib)]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = compare_proposals.main(argv)
+        return code, json.loads(out.getvalue()), out.getvalue()
+
+    def test_library_digest_verified(self):
+        lib, ctx = self.ctx_for([card()])
+        good = self.write("good", CODE_ENABLED, knowledge=ctx)
+        code, out, raw = self.audit_lib(lib, good)
+        self.assertEqual(code, 0)
+        self.assertTrue(out["comparable"])
+        self.assertTrue(out["verified"]["knowledge_digest"])
+        self.assertEqual(out["knowledge_sha256"], "verified against the supplied card library")
+        self.assertNotIn("knowledge_sha256", out["self_reported_only"])
+        self.assertIn("does not prove the model used the cards", out["note"])
+        # sanitized: no card text or source in the output
+        self.assertNotIn("secret-card-text", raw)
+        self.assertNotIn("example.com", raw)
+        self.assertNotIn(str(self.tmp.name), raw)
+
+    def test_without_flag_knowledge_digest_still_unverified(self):
+        code, out, _ = self.run_audit()
+        self.assertEqual(code, 0)
+        self.assertFalse(out["verified"]["knowledge_digest"])
+        self.assertIn("not verified", out["knowledge_sha256"])
+
+    def test_library_digest_mismatch_on_tamper(self):
+        lib, ctx = self.ctx_for([card()])
+        good = self.write("tamper", CODE_ENABLED, knowledge=ctx)
+        lib.write_bytes(lib.read_bytes() + b" ")
+        code, out, _ = self.audit_lib(lib, good)
+        self.assertEqual(code, 1)
+        self.assertEqual(out["reason"], "knowledge file digest mismatch")
+
+    def test_library_without_hits_not_comparable(self):
+        off = card(cid="k.offtask", task="add")
+        lib = self.library([off])
+        ctx = knowledge_ctx([card()]) | {"sha256": hashlib.sha256(
+            lib.read_bytes()).hexdigest()}
+        miss = self.write("miss", CODE_ENABLED, knowledge=ctx)
+        code, out, _ = self.audit_lib(lib, miss)
+        self.assertEqual(out["reason"], "knowledge library has no matching cards")
+
+    def test_library_card_source_mismatch(self):
+        c = card()
+        tampered = dict(c, source="https://example.org/other")
+        lib = self.library([tampered])
+        ctx = knowledge_ctx([c]) | {"sha256": hashlib.sha256(
+            lib.read_bytes()).hexdigest()}
+        src = self.write("srcdiff", CODE_ENABLED, knowledge=ctx)
+        code, out, _ = self.audit_lib(lib, src)
+        self.assertEqual(out["reason"], "knowledge card content mismatch")
+
+    def test_library_card_text_mismatch(self):
+        c = card()
+        tampered = dict(c, text="altered note")
+        lib = self.library([tampered])
+        ctx = knowledge_ctx([c]) | {"sha256": hashlib.sha256(
+            lib.read_bytes()).hexdigest()}
+        txt = self.write("txtdiff", CODE_ENABLED, knowledge=ctx)
+        code, out, _ = self.audit_lib(lib, txt)
+        self.assertEqual(out["reason"], "knowledge card content mismatch")
+
+    def test_library_card_order_mismatch(self):
+        a, b = card(cid="k.a"), card(cid="k.b")
+        lib = self.library([b, a])
+        ctx = knowledge_ctx([a, b]) | {"sha256": hashlib.sha256(
+            lib.read_bytes()).hexdigest()}
+        ordered = self.write("order", CODE_ENABLED, knowledge=ctx)
+        code, out, _ = self.audit_lib(lib, ordered)
+        self.assertEqual(out["reason"], "matched card selection or order mismatch")
+
+    def test_library_symlink_rejected(self):
+        real = self.library([card()])
+        link = self.root / "link.json"
+        link.symlink_to(real)
+        code, out, _ = self.audit_lib(link)
+        self.assertEqual(code, 2)
+        self.assertEqual(out["error"], "invalid knowledge library")
+
+    def test_library_deeply_nested_rejected_sanitized(self):
+        deep = self.root / "deep.json"
+        deep.write_text("[" + "[" * 60000 + "]" * 60000 + "]", encoding="utf-8")
+        code, out, raw = self.audit_lib(deep)
+        self.assertEqual(code, 2)
+        self.assertEqual(out["error"], "invalid knowledge library")
+        self.assertEqual(raw.count("\n"), 1)  # single sanitized JSON line, no traceback
+
+    def test_library_overlong_integer_rejected_sanitized(self):
+        huge = self.root / "huge.json"
+        huge.write_text("[1" + "0" * 6000 + "]", encoding="utf-8")
+        code, out, _ = self.audit_lib(huge)
+        self.assertEqual(code, 2)
+        self.assertEqual(out["error"], "invalid knowledge library")
+
+    def test_proposal_deeply_nested_rejected(self):
+        deep = self.write("deepmeta", CODE_ENABLED,
+                          raw_meta="[" + "[" * 60000 + "]" * 60000 + "]")
+        code, out, _ = self.run_audit(enabled=deep)
+        self.assertEqual(code, 2)
+        self.assertEqual(out["error"], "proposal is not valid JSON")
+
+    def test_proposal_overlong_integer_rejected(self):
+        meta_text = (self.enabled / "proposal.json").read_text(encoding="utf-8")
+        raw = json.dumps(json.loads(meta_text))
+        raw = raw.replace('"attempt": 1', '"attempt": ' + "1" + "0" * 6000, 1)
+        self.assertIn('"attempt": ' + "1" + "0" * 6000, raw)  # injection happened
+        huge = self.write("hugeattempt", CODE_ENABLED, raw_meta=raw)
+        code, out, _ = self.run_audit(enabled=huge)
+        self.assertEqual(code, 2)
+        self.assertEqual(out["error"], "proposal is not valid JSON")
+
+
+class EndToEndMockAsk(unittest.TestCase):
+    """Build both proposals through propose() with a mocked model, then audit."""
+
+    def test_roundtrip_and_tamper_regression(self):
+        root = Path(tempfile.mkdtemp())
+        try:
+            cards = [
+                dict(id="e2e.a", task="rmsnorm", stage="codegen", soc="Ascend910B4",
+                     cann="8.5.0", source="https://example.com/a", text="alpha note"),
+                dict(id="e2e.off", task="add", stage="codegen", soc="Ascend910B4",
+                     cann="8.5.0", source="https://example.com/off", text="off note"),
+            ]
+            lib = root / "cards.json"
+            lib.write_bytes(json.dumps(cards).encode())
+            prompts = []
+
+            def fake_ask(prompt):
+                prompts.append(prompt)
+                reply = "int e2e-a;\n" if len(prompts) == 1 else "int e2e-b;\n"
+                return json.dumps({"kernel.cpp": reply})
+
+            sys.path.insert(0, str(ROOT / "src"))
+            from kernelmind.workflows.propose import propose
+            with mock.patch("kernelmind.workflows.propose.ask", side_effect=fake_ask):
+                with mock.patch.dict(os.environ, {"KM_MODEL": "test-model"}):
+                    disabled = propose("rmsnorm", root / "d", codex=True)
+                    enabled = propose("rmsnorm", root / "e", codex=True, cards=lib,
+                                      stage="codegen", soc="Ascend910B4", cann="8.5.0")
+            self.assertEqual(len(prompts), 2)
+            out = io.StringIO()
+            argv = [str(disabled), str(enabled), "--knowledge", str(lib)]
+            with redirect_stdout(out):
+                code = compare_proposals.main(argv)
+            result = json.loads(out.getvalue())
+            self.assertEqual(code, 0)
+            self.assertTrue(result["comparable"])
+            self.assertTrue(result["verified"]["knowledge_digest"])
+            self.assertEqual(result["card_ids"], ["e2e.a"])
+            self.assertTrue(result["source_changed"])
+            # tampering the card library after proposal must break the digest check
+            lib.write_bytes(lib.read_bytes() + b"\n")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = compare_proposals.main(argv)
+            result = json.loads(out.getvalue())
+            self.assertEqual(code, 1)
+            self.assertEqual(result["reason"], "knowledge file digest mismatch")
+        finally:
+            import shutil
+            shutil.rmtree(root, ignore_errors=True)
 
 
 class CLI(unittest.TestCase):
