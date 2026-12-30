@@ -203,6 +203,22 @@ int main() {
             check(!r.ok, "unwritten y (sentinel) must fail");
             check(r.non_finite == 2, "unwritten y: both elements non-finite");
         }
+        // Reviewer counterexample (PR #47 review): near-identical tiny
+        // constants. The old one-sided rule returned true; the acceptance
+        // intervals overlap, so one output passed both rounds. Must be
+        // rejected, in either order.
+        {
+            float near_a[64];
+            float near_b[64];
+            for (int i = 0; i < 64; ++i) {
+                near_a[i] = 0.0031623f;
+                near_b[i] = 0.0031623f * 1.000075f;
+            }
+            check(!official_baseline::inputs_distinguishable(near_a, near_b, 1, 64),
+                  "near-identical A/B (overlapping intervals) must be rejected");
+            check(!official_baseline::inputs_distinguishable(near_b, near_a, 1, 64),
+                  "near-identical A/B swapped order must be rejected");
+        }
         // Host negative "unwritten rstd": the sentinel survived in rstd.
         {
             const float rstd_nan[1] = {official_baseline::output_sentinel()};

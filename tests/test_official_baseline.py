@@ -272,6 +272,34 @@ class InputsDistinguishable(unittest.TestCase):
         a = [[1.0, 2.0]]
         self.assertFalse(ob.inputs_distinguishable(a, a))
 
+    def test_reviewer_counterexample_near_identical_rejected(self):
+        # PR #47 review: the old one-sided rule accepted these; the
+        # acceptance intervals overlap, so one output passed both rounds.
+        # Values are exact FP32, as the binary parses them.
+        import struct
+
+        def f32(v):
+            return struct.unpack("<f", struct.pack("<f", v))[0]
+
+        a = [[f32(0.0031623)] * 64]
+        b = [[f32(f32(0.0031623) * 1.000075)] * 64]
+        self.assertFalse(ob.inputs_distinguishable(a, b))
+        self.assertFalse(ob.inputs_distinguishable(b, a))
+
+    def test_planned_retest_inputs_distinguishable_all_widths(self):
+        # The planned device inputs (docs/OFFICIAL_BASELINES.md retest
+        # chapter): A = class 0 general, B = class 5 general, rows 8, all
+        # four widths, documented seed rule — must pass the disjoint-interval
+        # rule for every planned shape.
+        import random
+
+        for cols in (64, 128, 256, 512):
+            def gen(cls):
+                rng = random.Random(2042 * 1000003 + cols * 101 + cls)
+                return [[rng.uniform(-2.0, 2.0) for _ in range(cols)]
+                        for _ in range(8)]
+            self.assertTrue(ob.inputs_distinguishable(gen(0), gen(5)), cols)
+
     def test_shape_mismatch_raises(self):
         with self.assertRaises(ValueError):
             ob.inputs_distinguishable([[1.0]], [[1.0, 2.0]])

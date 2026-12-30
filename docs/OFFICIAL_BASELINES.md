@@ -63,7 +63,7 @@ ldd build/official_baseline/rmsnorm_official   # 归属核验：libascendcl.so /
 2. **每轮重写与哨兵**：每轮将当轮输入整段 H2D 重写 `x`，并以非有限哨兵（quiet NaN）整段覆盖 `y` 与 `rstdOut` 两个输出——内核未改写的输出不可能通过有限性先行的核验。
 3. **逐轮重备 executor**：每轮重新调用 `aclnnRmsNormGetWorkspaceSize` 取新 executor 与 workspace 尺寸（workspace 缓冲按需增长、复用），随后 `aclnnRmsNorm` 执行、`aclrtSynchronizeStream` 同步。
 4. **逐轮独立核验**：D2H 取回两项输出，以**实际 FP32 输入**的 FP64 参考、固定契约容差（atol=1e-5、rtol=2e-5）核验（`host_verify.h`，有限性先于容差）。任何失败立即停止并打印轮次与脱敏误差计数，退出非零。
-5. **A/B 可区分前置检查**：启动即用 FP64 参考核对 A/B 两项参考均可区分（至少一个 `y` 元素与至少一个 `rstd` 元素超出容差地不同）；仅取反（rstd 相同）、仅缩放（y 尺度不变性）、完全相同的输入一律拒绝，不做任何设备工作。
+5. **A/B 可区分前置检查（双侧区间不重叠）**：启动即用 FP64 参考核对 A/B 两项参考的**验收区间均不相交**——至少一个 `y` 元素与至少一个 `rstd` 元素满足 `|ref_a − ref_b| > tol(ref_a) + tol(ref_b)`，其中 `tol(v)=atol+rtol*|v|`（固定契约容差）。单侧比较不够：两组区间若仍有重叠，同一份输出可在两轮都通过核验（近同输入反例）。仅取反（rstd 相同）、仅缩放（y 尺度不变性）、近同输入、完全相同的输入一律拒绝，不做任何设备工作。
 
 **输入生成规则（衔接 #44 原始规则）**：#44 沿用的类别编号为 0=一般分布 U(-2,2)、1=全零、2=微小 U(-1e-4,1e-4)、3=大常量 100.0、4=单点突出；种子 = 2042×1000003 + 宽度×101 + 类别序号（行数不入种子）。复测取 `A = 类别 0`、`B = 类别 5`（新增：一般分布 U(-2,2)，同规则种子、类别序号取 5），两者无取反/缩放关系；二进制启动时会再次核验可区分性，不依赖生成器自觉。
 
@@ -72,9 +72,12 @@ ldd build/official_baseline/rmsnorm_official   # 归属核验：libascendcl.so /
 ```sh
 cmake -S tools/official_baseline -B build/official_baseline -DCMAKE_BUILD_TYPE=Release
 cmake --build build/official_baseline --target rmsnorm_retest
-# 生成 A/B（rows=8，cols ∈ {64,128,256,512}）后：
-KM_DEVICE=0 build/official_baseline/rmsnorm_retest input_A.bin input_B.bin 8 512 retest_out
-# 三轮各输出一行 JSON；OUT_DIR 可选，写入 y_round{0,1,2}.bin / rstd_round{0,1,2}.bin
+# 生成 A/B（rows=8，cols ∈ {64,128,256,512}）后，显式使用获分配的卡与全新输出目录，
+# 不回退默认卡 0、不复用旧输出目录：
+KM_DEVICE="${KM_DEVICE:?must be the explicitly assigned idle card}" \
+OUT="$(mktemp -d)" \
+build/official_baseline/rmsnorm_retest input_A.bin input_B.bin 8 512 "$OUT"
+# 三轮各输出一行 JSON；$OUT 写入 y_round{0,1,2}.bin / rstd_round{0,1,2}.bin
 ```
 
 **主机负例**（`host_verify_test.cpp`，直接测试真实 C++ 校验路径，host-only）：旧 `y`（上一轮输出配本轮参考，有限但超差）、旧 `rstd`（同前针对 rstd）、未写输出（哨兵 NaN 残留，计入 non_finite）分别必败；可区分性含取反/缩放/相同三组负例与一组正例。

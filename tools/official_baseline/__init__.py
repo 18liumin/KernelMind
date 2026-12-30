@@ -354,14 +354,17 @@ def verify_rmsnorm_reference(x, y, rstd):
 
 
 def inputs_distinguishable(x_a, x_b):
-    """True when both FP64 references differ beyond the FIXED contract tolerance.
+    """True when both FP64 references have DISJOINT acceptance intervals.
 
     A same-buffer retest round must be identifiable from each output alone:
-    at least one ``y`` element and at least one ``rstd`` element must differ
-    beyond the fixed tolerance (atol=1e-5, rtol=2e-5). Mere negation
+    at least one ``y`` element and at least one ``rstd`` element must satisfy
+    ``abs(ref_a - ref_b) > tol(ref_a) + tol(ref_b)`` with the fixed
+    ``tol(v) = atol + rtol*abs(v)`` (atol=1e-5, rtol=2e-5). One-sided
+    comparison is not enough: overlapping intervals let one output pass
+    verification in both rounds (near-identical inputs). Mere negation
     (identical rstd), scale-only inputs (``y`` is scale-invariant up to
-    epsilon) and identical inputs are all rejected. Raises ValueError for
-    empty inputs or shape mismatches.
+    epsilon), near-identical inputs and identical inputs are all rejected.
+    Raises ValueError for empty inputs or shape mismatches.
     """
     if not x_a or not x_b or not x_a[0] or not x_b[0]:
         raise ValueError("inputs must be non-empty 2-D lists")
@@ -369,8 +372,10 @@ def inputs_distinguishable(x_a, x_b):
         raise ValueError("inputs must share one shape")
     y_a, rstd_a = rmsnorm_reference(x_a)
     y_b, rstd_b = rmsnorm_reference(x_b)
-    y_differs = any(abs(a - b) > TASK_ATOL + TASK_RTOL * abs(a)
+    y_differs = any(abs(a - b) > (TASK_ATOL + TASK_RTOL * abs(a)) +
+                                  (TASK_ATOL + TASK_RTOL * abs(b))
                     for a, b in zip(y_a, y_b))
-    rstd_differs = any(abs(a - b) > TASK_ATOL + TASK_RTOL * abs(a)
+    rstd_differs = any(abs(a - b) > (TASK_ATOL + TASK_RTOL * abs(a)) +
+                                    (TASK_ATOL + TASK_RTOL * abs(b))
                        for a, b in zip(rstd_a, rstd_b))
     return y_differs and rstd_differs
