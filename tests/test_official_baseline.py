@@ -89,20 +89,141 @@ class ValidationGating(unittest.TestCase):
 
 
 class AccelerationRatioGating(unittest.TestCase):
-    def test_comparable_ratio(self):
+    def test_comparable_ratio_official_over_candidate(self):
+        # 10us candidate against 20us official is 2x (official/candidate).
         self.assertAlmostEqual(ob.acceleration_ratio(20.0, 10.0, True), 2.0)
 
     def test_incomparable_refuses_ratio(self):
         self.assertIsNone(ob.acceleration_ratio(20.0, 10.0, False))
 
+    def test_only_explicit_true_accepted(self):
+        # Regression: a truthy "false" string must not unlock a ratio.
+        self.assertIsNone(ob.acceleration_ratio(20.0, 10.0, "false"))
+        self.assertIsNone(ob.acceleration_ratio(20.0, 10.0, 1))
+        self.assertIsNone(ob.acceleration_ratio(20.0, 10.0, None))
+        self.assertIsNone(ob.acceleration_ratio(20.0, 10.0, [True]))
+
     def test_bad_timings_refuse_ratio(self):
-        for baseline, official in ((None, 1.0), (1.0, None), (0.0, 1.0), (1.0, 0.0),
-                                   (-1.0, 1.0), (float("nan"), 1.0), (1.0, float("inf"))):
-            self.assertIsNone(ob.acceleration_ratio(baseline, official, True))
+        for official, candidate in ((None, 1.0), (1.0, None), (0.0, 1.0), (1.0, 0.0),
+                                    (-1.0, 1.0), (float("nan"), 1.0), (1.0, float("inf"))):
+            self.assertIsNone(ob.acceleration_ratio(official, candidate, True))
 
     def test_non_numeric_refuses_ratio(self):
         self.assertIsNone(ob.acceleration_ratio("20", 10.0, True))
         self.assertIsNone(ob.acceleration_ratio(True, 10.0, True))
+
+    def test_non_finite_ratio_refused(self):
+        self.assertIsNone(ob.acceleration_ratio(float("inf"), 1e-300, True))
+
+
+class PairedRatioMedian(unittest.TestCase):
+    def test_median_of_per_pair_ratios(self):
+        pairs = [(20.0, 10.0), (30.0, 15.0), (40.0, 40.0)]
+        self.assertAlmostEqual(ob.paired_ratio_median(pairs, True), 2.0)
+
+    def test_median_of_ratios_is_not_ratio_of_medians(self):
+        # Per-pair ratios 3, 1, 2 -> median 2; ratio of medians 30/20 = 1.5.
+        # The summary must be the median of per-pair ratios, not the quotient.
+        pairs = [(30.0, 10.0), (20.0, 20.0), (46.0, 23.0)]
+        self.assertAlmostEqual(ob.paired_ratio_median(pairs, True), 2.0)
+        medians_ratio = sorted(p[0] for p in pairs)[1] / sorted(p[1] for p in pairs)[1]
+        self.assertAlmostEqual(medians_ratio, 1.5)
+        self.assertNotAlmostEqual(ob.paired_ratio_median(pairs, True), medians_ratio)
+
+    def test_invalid_pair_refuses_median(self):
+        self.assertIsNone(ob.paired_ratio_median([(20.0, 10.0), (30.0, 0.0)], True))
+        self.assertIsNone(ob.paired_ratio_median([(20.0, 10.0), (30.0,)], True))
+        self.assertIsNone(ob.paired_ratio_median([], True))
+
+    def test_incomparable_refuses_median(self):
+        self.assertIsNone(ob.paired_ratio_median([(20.0, 10.0)], "false"))
+        self.assertIsNone(ob.paired_ratio_median([(20.0, 10.0)], False))
+
+
+class VerifyRmsnormReference(unittest.TestCase):
+    def x(self):
+        return [[1.0, 2.0, 3.0, 4.0], [-1.0, 0.5, 2.0, -3.0]]
+
+    def expected(self, x):
+        y_ref = []
+        rstd_ref = []
+        import math
+        for row in x:
+            acc = sum(float(v) * float(v) for v in row)
+            rstd = 1.0 / math.sqrt(acc / len(row) + 1e-5)
+            rstd_ref.append(rstd)
+            y_ref.extend(float(v) * rstd for v in row)
+        return y_ref, rstd_ref
+
+    def test_normal_sample_passes(self):
+        x = self.x()
+        y_ref, rstd_ref = self.expected(x)
+        result = ob.verify_rmsnorm_reference(x, y_ref, rstd_ref)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["non_finite"], 0)
+        self.assertEqual(result["tolerance_failures"], 0)
+
+    def test_nan_in_y_fails(self):
+        x = self.x()
+        y_ref, rstd_ref = self.expected(x)
+        y_ref[2] = float("nan")
+        result = ob.verify_rmsnorm_reference(x, y_ref, rstd_ref)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["non_finite"], 1)
+
+    def test_inf_in_y_fails(self):
+        x = self.x()
+        y_ref, rstd_ref = self.expected(x)
+        y_ref[0] = float("inf")
+        result = ob.verify_rmsnorm_reference(x, y_ref, rstd_ref)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["non_finite"], 1)
+
+    def test_broken_y_only_fails(self):
+        # Finite but wrong y must be a tolerance failure even with correct rstd.
+        x = self.x()
+        y_ref, rstd_ref = self.expected(x)
+        y_ref[3] = y_ref[3] * 2.0 + 1.0
+        result = ob.verify_rmsnorm_reference(x, y_ref, rstd_ref)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["non_finite"], 0)
+        self.assertGreater(result["tolerance_failures"], 0)
+
+    def test_broken_rstd_only_fails(self):
+        # Correct y but wrong rstd must fail through the rstd check alone.
+        import math
+        x = self.x()
+        y_ref, rstd_ref = self.expected(x)
+        rstd_ref[1] = rstd_ref[1] * 1.5
+        result = ob.verify_rmsnorm_reference(x, y_ref, rstd_ref)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["non_finite"], 0)
+        self.assertGreater(result["tolerance_failures"], 0)
+
+    def test_nan_in_rstd_fails(self):
+        x = self.x()
+        y_ref, rstd_ref = self.expected(x)
+        rstd_ref[0] = float("nan")
+        result = ob.verify_rmsnorm_reference(x, y_ref, rstd_ref)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["non_finite"], 1)
+
+    def test_all_zero_input(self):
+        # Zero rows: rstd_ref = 1/sqrt(1e-5) ~ 316.23, y must be all zeros.
+        import math
+        x = [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+        result = ob.verify_rmsnorm_reference(x, [0.0] * 8, [1.0 / math.sqrt(1e-5)] * 2)
+        self.assertTrue(result["ok"])
+
+    def test_wrong_lengths_rejected(self):
+        x = self.x()
+        y_ref, rstd_ref = self.expected(x)
+        with self.assertRaises(ValueError):
+            ob.verify_rmsnorm_reference(x, y_ref[:-1], rstd_ref)
+        with self.assertRaises(ValueError):
+            ob.verify_rmsnorm_reference(x, y_ref, rstd_ref + [1.0])
+        with self.assertRaises(ValueError):
+            ob.verify_rmsnorm_reference([], [], [])
 
 
 @unittest.skipIf(ob.find_cann() is None, "no local CANN installation")

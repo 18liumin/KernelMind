@@ -8,13 +8,21 @@
 // the task formula is NOT full interface equality: gamma and rstd are extra
 // work the official interface requires and the task does not.
 //
+// Host verification (host_verify below) is a device-free function: every
+// element of y and rstd must be finite — NaN or Inf is a failure even though
+// fabs(NaN) never updates a max-error accumulator — and every finite element
+// must match the FP64 reference within atol + rtol*|ref|. Any non-finite
+// value or tolerance failure exits non-zero without writing the success
+// summary or the output files. Error shapes and non-finite inputs are also
+// rejected on the host before any device call.
+//
 // This round only compiles and link-verifies the binary; it is NOT executed
-// on the device. The runner validates shapes and finiteness on the host
-// before touching the device: error shapes and non-finite inputs exit with
-// non-zero status before any device call and never produce timings.
+// on the device.
 //
 // Usage: rmsnorm_official INPUT.bin ROWS COLS [OUT_Y.bin OUT_RSTD.bin]
-// Input: ROWS*COLS little-endian float32, row-major. stdin is not used.
+// Input: exactly ROWS*COLS little-endian float32, row-major. stdin is not
+// used. KM_DEVICE (optional) must be a plain non-negative decimal integer;
+// invalid or empty values are errors, not a fallback to card 0.
 
 #include "aclnnop/aclnn_rms_norm.h"
 
@@ -26,10 +34,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <string>
 #include <vector>
 
 namespace {
+
+// Tolerances from the rmsnorm task contract (tasks/rmsnorm/task.toml).
+constexpr double kAtol = 1e-5;
+constexpr double kRtol = 2e-5;
+constexpr double kEpsilon = 1e-5;
 
 void fail(const char *message) {
     std::fprintf(stderr, "error: %s\n", message);
@@ -43,6 +55,81 @@ uint64_t checked_mul(uint64_t a, uint64_t b) {
     return a * b;
 }
 
+struct VerifyResult {
+    bool ok;
+    uint64_t non_finite;
+    uint64_t tolerance_failures;
+    double max_abs_y;
+    double max_abs_rstd;
+};
+
+// Device-free host verification, mirrored by the offline-testable python
+// helper official_baseline.verify_rmsnorm_reference.
+VerifyResult host_verify(const std::vector<float> &x,
+                         const std::vector<float> &y,
+                         const std::vector<float> &rstd,
+                         uint64_t rows, uint64_t cols) {
+    VerifyResult r{true, 0, 0, 0.0, 0.0};
+    for (uint64_t row = 0; row < rows; ++row) {
+        double acc = 0.0;
+        for (uint64_t col = 0; col < cols; ++col) {
+            const double v = x[static_cast<size_t>(row * cols + col)];
+            acc += v * v;
+        }
+        const double rstd_ref = 1.0 / std::sqrt(acc / static_cast<double>(cols) + kEpsilon);
+        const double got_rstd = rstd[static_cast<size_t>(row)];
+        if (!std::isfinite(got_rstd)) {
+            r.non_finite += 1;
+            r.ok = false;
+        } else {
+            const double diff = std::fabs(got_rstd - rstd_ref);
+            if (diff > r.max_abs_rstd) {
+                r.max_abs_rstd = diff;
+            }
+            if (diff > kAtol + kRtol * std::fabs(rstd_ref)) {
+                r.tolerance_failures += 1;
+                r.ok = false;
+            }
+        }
+        for (uint64_t col = 0; col < cols; ++col) {
+            const size_t idx = static_cast<size_t>(row * cols + col);
+            const double ref = static_cast<double>(x[idx]) * rstd_ref;
+            const double got = y[idx];
+            if (!std::isfinite(got)) {
+                r.non_finite += 1;
+                r.ok = false;
+                continue;
+            }
+            const double diff = std::fabs(got - ref);
+            if (diff > r.max_abs_y) {
+                r.max_abs_y = diff;
+            }
+            if (diff > kAtol + kRtol * std::fabs(ref)) {
+                r.tolerance_failures += 1;
+                r.ok = false;
+            }
+        }
+    }
+    return r;
+}
+
+// Strict KM_DEVICE parse: only a plain non-negative decimal integer is
+// accepted; empty or malformed values are errors and never fall back to 0.
+int32_t parse_device(const char *text) {
+    if (text == nullptr) {
+        return 0;  // unset -> documented default card 0
+    }
+    if (text[0] == '\0') {
+        fail("KM_DEVICE must be a non-negative integer when set");
+    }
+    char *end = nullptr;
+    const long value = std::strtol(text, &end, 10);
+    if (end == text || *end != '\0' || value < 0 || value > INT32_MAX) {
+        fail("KM_DEVICE must be a non-negative integer when set");
+    }
+    return static_cast<int32_t>(value);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -52,10 +139,13 @@ int main(int argc, char **argv) {
         return 2;
     }
     const char *input_path = argv[1];
-    const long rows_l = std::strtol(argv[2], nullptr, 10);
-    const long cols_l = std::strtol(argv[3], nullptr, 10);
-    if (rows_l <= 0 || cols_l <= 0) {
-        fail("rows and cols must be positive");
+    char *rows_end = nullptr;
+    char *cols_end = nullptr;
+    const long rows_l = std::strtol(argv[2], &rows_end, 10);
+    const long cols_l = std::strtol(argv[3], &cols_end, 10);
+    if (rows_end == argv[2] || *rows_end != '\0' || cols_end == argv[3] || *cols_end != '\0' ||
+        rows_l <= 0 || cols_l <= 0) {
+        fail("rows and cols must be positive plain integers");
     }
     const uint64_t rows = static_cast<uint64_t>(rows_l);
     const uint64_t cols = static_cast<uint64_t>(cols_l);
@@ -73,6 +163,10 @@ int main(int argc, char **argv) {
         std::fclose(in);
         fail("input file is shorter than rows*cols floats");
     }
+    if (std::fgetc(in) != EOF) {
+        std::fclose(in);
+        fail("input file is longer than rows*cols floats");
+    }
     std::fclose(in);
     for (uint64_t i = 0; i < n; ++i) {
         if (!std::isfinite(x[i])) {
@@ -80,13 +174,9 @@ int main(int argc, char **argv) {
         }
     }
 
-    int32_t device_id = 0;
-    const char *env_device = std::getenv("KM_DEVICE");
-    if (env_device != nullptr && env_device[0] != '\0') {
-        device_id = std::atoi(env_device);
-    }
+    const int32_t device_id = parse_device(std::getenv("KM_DEVICE"));
     if (aclInit(nullptr) != ACL_SUCCESS) {
-        // A second init in the same process returns an error; tolerate that.
+        fail("aclInit failed");
     }
     if (aclrtSetDevice(device_id) != ACL_SUCCESS) {
         fail("aclrtSetDevice failed");
@@ -124,25 +214,30 @@ int main(int argc, char **argv) {
     const std::vector<int64_t> rstd_strides{1};
 
     // aclCreateTensor(viewDims, viewDimsNum, dataType, stride, offset,
-    //                 format, storageDims, storageDimsNum, data)
+    //                 format, storageDims, storageDimsNum, data).
+    // No aclnn operator sample ships on this host (mspti/mstx samples only),
+    // so storageDims is passed as the full contiguous row-major storage
+    // shape — equal to the view shape — rather than nullptr/0, per the
+    // aclTensor(storageShape, originShape, ...) constructor semantics in
+    // aclnn/opdev/common_types.h.
     aclTensor *x_tensor = aclCreateTensor(
         x_dims.data(), x_dims.size(), ACL_FLOAT, x_strides.data(), 0,
-        ACL_FORMAT_ND, nullptr, 0, x_dev);
+        ACL_FORMAT_ND, x_dims.data(), x_dims.size(), x_dev);
     aclTensor *gamma_tensor = aclCreateTensor(
         gamma_dims.data(), gamma_dims.size(), ACL_FLOAT, gamma_strides.data(), 0,
-        ACL_FORMAT_ND, nullptr, 0, gamma_dev);
+        ACL_FORMAT_ND, gamma_dims.data(), gamma_dims.size(), gamma_dev);
     aclTensor *y_tensor = aclCreateTensor(
         x_dims.data(), x_dims.size(), ACL_FLOAT, x_strides.data(), 0,
-        ACL_FORMAT_ND, nullptr, 0, y_dev);
+        ACL_FORMAT_ND, x_dims.data(), x_dims.size(), y_dev);
     aclTensor *rstd_tensor = aclCreateTensor(
         rstd_dims.data(), rstd_dims.size(), ACL_FLOAT, rstd_strides.data(), 0,
-        ACL_FORMAT_ND, nullptr, 0, rstd_dev);
+        ACL_FORMAT_ND, rstd_dims.data(), rstd_dims.size(), rstd_dev);
     if (x_tensor == nullptr || gamma_tensor == nullptr || y_tensor == nullptr ||
         rstd_tensor == nullptr) {
         fail("aclCreateTensor failed");
     }
 
-    const double epsilon = 1e-5;
+    const double epsilon = kEpsilon;
     uint64_t workspace_size = 0;
     aclOpExecutor *executor = nullptr;
     aclnnStatus status = aclnnRmsNormGetWorkspaceSize(
@@ -173,28 +268,15 @@ int main(int argc, char **argv) {
         fail("aclrtMemcpy device to host failed");
     }
 
-    // FP64 host reference for the task formula x/sqrt(mean(x*x)+1e-5).
-    double max_abs_y = 0.0;
-    double max_abs_rstd = 0.0;
-    for (uint64_t r = 0; r < rows; ++r) {
-        double acc = 0.0;
-        for (uint64_t c = 0; c < cols; ++c) {
-            const double v = x[static_cast<size_t>(r * cols + c)];
-            acc += v * v;
-        }
-        const double rstd_ref = 1.0 / std::sqrt(acc / static_cast<double>(cols) + epsilon);
-        double diff = std::fabs(static_cast<double>(rstd[static_cast<size_t>(r)]) - rstd_ref);
-        if (diff > max_abs_rstd) {
-            max_abs_rstd = diff;
-        }
-        for (uint64_t c = 0; c < cols; ++c) {
-            const size_t idx = static_cast<size_t>(r * cols + c);
-            const double ref = static_cast<double>(x[idx]) * rstd_ref;
-            diff = std::fabs(static_cast<double>(y[idx]) - ref);
-            if (diff > max_abs_y) {
-                max_abs_y = diff;
-            }
-        }
+    // Offline host verification: finiteness first (fabs(NaN) never updates a
+    // max-error accumulator), then tolerance against the FP64 reference.
+    const VerifyResult v = host_verify(x, y, rstd, rows, cols);
+    if (!v.ok) {
+        std::fprintf(stderr,
+                     "verification failed: non_finite=%llu tolerance_failures=%llu\n",
+                     static_cast<unsigned long long>(v.non_finite),
+                     static_cast<unsigned long long>(v.tolerance_failures));
+        return 1;
     }
 
     if (argc >= 6) {
@@ -213,7 +295,7 @@ int main(int argc, char **argv) {
 
     std::printf("{\"rows\": %llu, \"cols\": %llu, \"max_abs_y\": %.9g, \"max_abs_rstd\": %.9g}\n",
                 static_cast<unsigned long long>(rows), static_cast<unsigned long long>(cols),
-                max_abs_y, max_abs_rstd);
+                v.max_abs_y, v.max_abs_rstd);
 
     aclDestroyTensor(x_tensor);
     aclDestroyTensor(gamma_tensor);

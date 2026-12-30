@@ -217,20 +217,136 @@ def all_finite(values):
     return all(math.isfinite(v) for v in values)
 
 
-def acceleration_ratio(baseline_us, official_us, outputs_comparable):
-    """Ratio of medians, or None when the outputs are not comparable.
+def acceleration_ratio(official_us, candidate_us, outputs_comparable):
+    """Per-pair official/candidate ratio, or None when not comparable.
 
-    Refuses to compute any speed number when comparability has not been
-    established (error shapes, non-finite outputs, failed checks, missing
-    samples) and refuses degenerate or negative timings.
+    Follows docs/BENCHMARK.md: only when the full outputs are established
+    comparable is the ratio official_us / candidate_us computed (a 10us
+    candidate against a 20us official is 2x). ``outputs_comparable`` must be
+    the literal True; any other truthy value is rejected. Degenerate,
+    negative or non-numeric timings and a non-finite ratio all yield None.
     """
-    if not outputs_comparable:
+    if outputs_comparable is not True:
         return None
-    if baseline_us is None or official_us is None:
+    if official_us is None or candidate_us is None:
         return None
-    for value in (baseline_us, official_us):
+    for value in (official_us, candidate_us):
         if not isinstance(value, (int, float)) or isinstance(value, bool):
             return None
         if not math.isfinite(value) or value <= 0:
             return None
-    return baseline_us / official_us
+    ratio = official_us / candidate_us
+    if not math.isfinite(ratio) or ratio <= 0:
+        return None
+    return ratio
+
+
+def paired_ratio_median(pairs, outputs_comparable):
+    """Median of per-pair official/candidate ratios, never a ratio of medians.
+
+    ``pairs`` is a non-empty sequence of (official_us, candidate_us) pairs
+    measured under the same protocol. The median is taken over the per-pair
+    ratios; it deliberately differs from median(official)/median(candidate).
+    Returns None when comparability is not literally True or any pair is
+    degenerate (non-numeric, non-finite, non-positive) or the list is empty.
+    """
+    if outputs_comparable is not True:
+        return None
+    if not pairs:
+        return None
+    ratios = []
+    for pair in pairs:
+        if not isinstance(pair, (tuple, list)) or len(pair) != 2:
+            return None
+        ratio = acceleration_ratio(pair[0], pair[1], True)
+        if ratio is None:
+            return None
+        ratios.append(ratio)
+    ratios.sort()
+    mid = len(ratios) // 2
+    if len(ratios) % 2 == 1:
+        return ratios[mid]
+    return (ratios[mid - 1] + ratios[mid]) / 2.0
+
+
+TASK_ATOL = 1e-5
+TASK_RTOL = 2e-5
+EPSILON = 1e-5
+
+
+def rmsnorm_reference(x):
+    """FP64 host reference for the task formula x/sqrt(mean(x*x)+1e-5).
+
+    Returns (y_ref, rstd_ref) as flat lists matching the row-major input.
+    """
+    cols = len(x[0]) if x else 0
+    y_ref = []
+    rstd_ref = []
+    for row in x:
+        acc = 0.0
+        for v in row:
+            acc += float(v) * float(v)
+        rstd = 1.0 / math.sqrt(acc / cols + EPSILON)
+        rstd_ref.append(rstd)
+        y_ref.extend(float(v) * rstd for v in row)
+    return y_ref, rstd_ref
+
+
+def verify_rmsnorm_reference(x, y, rstd, atol=None, rtol=None):
+    """Offline-testable host verification of official RMSNorm outputs.
+
+    ``x`` is the 2-D input (list of rows), ``y`` the flat row-major main
+    output and ``rstd`` the per-row byproduct. Every element of y and rstd
+    must be finite (NaN or Inf is a failure even though fabs of NaN never
+    updates a max-error accumulator) and must match the FP64 reference within
+    atol + rtol*|ref|. Returns a dict:
+
+        {"ok": bool, "max_abs_y": float, "max_abs_rstd": float,
+         "non_finite": int, "tolerance_failures": int}
+
+    A finite but wrong result counts as a tolerance failure; ok is True only
+    with zero non-finite and zero tolerance failures.
+    """
+    if atol is None:
+        atol = TASK_ATOL
+    if rtol is None:
+        rtol = TASK_RTOL
+    rows = len(x)
+    cols = len(x[0]) if x else 0
+    if rows == 0 or cols == 0:
+        raise ValueError("x must be a non-empty 2-D list")
+    if len(y) != rows * cols:
+        raise ValueError("y length must be exactly rows*cols")
+    if len(rstd) != rows:
+        raise ValueError("rstd length must be exactly rows")
+    y_ref, rstd_ref = rmsnorm_reference(x)
+    non_finite = 0
+    tolerance_failures = 0
+    max_abs_y = 0.0
+    max_abs_rstd = 0.0
+    for i, v in enumerate(y):
+        if not math.isfinite(v):
+            non_finite += 1
+            continue
+        diff = abs(float(v) - y_ref[i])
+        if diff > max_abs_y:
+            max_abs_y = diff
+        if diff > atol + rtol * abs(y_ref[i]):
+            tolerance_failures += 1
+    for r, v in enumerate(rstd):
+        if not math.isfinite(v):
+            non_finite += 1
+            continue
+        diff = abs(float(v) - rstd_ref[r])
+        if diff > max_abs_rstd:
+            max_abs_rstd = diff
+        if diff > atol + rtol * abs(rstd_ref[r]):
+            tolerance_failures += 1
+    return {
+        "ok": non_finite == 0 and tolerance_failures == 0,
+        "max_abs_y": max_abs_y,
+        "max_abs_rstd": max_abs_rstd,
+        "non_finite": non_finite,
+        "tolerance_failures": tolerance_failures,
+    }
+
