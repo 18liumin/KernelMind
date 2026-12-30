@@ -253,6 +253,32 @@ class VerifyRmsnormReference(unittest.TestCase):
         self.assertTrue(ok["ok"])
 
 
+class InputsDistinguishable(unittest.TestCase):
+    def test_distinct_pair_accepted(self):
+        a = [[1.0, 2.0]]
+        b = [[3.0, 0.5]]
+        self.assertTrue(ob.inputs_distinguishable(a, b))
+
+    def test_negation_only_rejected(self):
+        a = [[1.0, 2.0, 3.0, 4.0]]
+        self.assertFalse(ob.inputs_distinguishable(a, [[-v for v in a[0]]]))
+
+    def test_scale_only_rejected(self):
+        # y is scale-invariant up to epsilon; only rstd would differ.
+        a = [[1.0, 2.0]]
+        self.assertFalse(ob.inputs_distinguishable(a, [[2.0, 4.0]]))
+
+    def test_identical_rejected(self):
+        a = [[1.0, 2.0]]
+        self.assertFalse(ob.inputs_distinguishable(a, a))
+
+    def test_shape_mismatch_raises(self):
+        with self.assertRaises(ValueError):
+            ob.inputs_distinguishable([[1.0]], [[1.0, 2.0]])
+        with self.assertRaises(ValueError):
+            ob.inputs_distinguishable([], [])
+
+
 @unittest.skipIf(ob.find_cann() is None, "no local CANN installation")
 class CannReadOnlyChecks(unittest.TestCase):
     @classmethod
@@ -350,6 +376,24 @@ class OfficialPrototypeBuildAndLink(unittest.TestCase):
             self.assertIn(lib, text)
             self.assertNotIn(lib + " => not found", text)
         self.assertIn(str(self.cann), text)
+
+    def test_retest_binary_builds_and_links(self):
+        # Issue #46: the same-buffer A/B/A retest binary must build and link
+        # against the same three CANN libraries. Compile and attribution
+        # only; the binary is never executed by the tests.
+        build = subprocess.run(
+            ["cmake", "--build", str(self.build_dir), "--target", "rmsnorm_retest"],
+            capture_output=True, text=True, timeout=1800)
+        self.assertEqual(build.returncode, 0, build.stderr[-2000:])
+        self.assertTrue((self.build_dir / "rmsnorm_retest").is_file())
+        ldd = subprocess.run(
+            ["ldd", str(self.build_dir / "rmsnorm_retest")],
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual(ldd.returncode, 0, ldd.stderr)
+        for lib in ("libascendcl.so", "libnnopbase.so", "libopapi.so"):
+            self.assertIn(lib, ldd.stdout)
+            self.assertNotIn(lib + " => not found", ldd.stdout)
+        self.assertIn(str(self.cann), ldd.stdout)
 
 
 if __name__ == "__main__":

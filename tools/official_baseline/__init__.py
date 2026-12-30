@@ -352,3 +352,25 @@ def verify_rmsnorm_reference(x, y, rstd):
         "tolerance_failures": tolerance_failures,
     }
 
+
+def inputs_distinguishable(x_a, x_b):
+    """True when both FP64 references differ beyond the FIXED contract tolerance.
+
+    A same-buffer retest round must be identifiable from each output alone:
+    at least one ``y`` element and at least one ``rstd`` element must differ
+    beyond the fixed tolerance (atol=1e-5, rtol=2e-5). Mere negation
+    (identical rstd), scale-only inputs (``y`` is scale-invariant up to
+    epsilon) and identical inputs are all rejected. Raises ValueError for
+    empty inputs or shape mismatches.
+    """
+    if not x_a or not x_b or not x_a[0] or not x_b[0]:
+        raise ValueError("inputs must be non-empty 2-D lists")
+    if len(x_a) != len(x_b) or len(x_a[0]) != len(x_b[0]):
+        raise ValueError("inputs must share one shape")
+    y_a, rstd_a = rmsnorm_reference(x_a)
+    y_b, rstd_b = rmsnorm_reference(x_b)
+    y_differs = any(abs(a - b) > TASK_ATOL + TASK_RTOL * abs(a)
+                    for a, b in zip(y_a, y_b))
+    rstd_differs = any(abs(a - b) > TASK_ATOL + TASK_RTOL * abs(a)
+                       for a, b in zip(rstd_a, rstd_b))
+    return y_differs and rstd_differs
