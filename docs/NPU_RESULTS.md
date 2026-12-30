@@ -207,3 +207,34 @@ ReduceSum 8×512 七批主机同步计时中位数为单核 106.0983 µs、四�
 独立 Python FP64 复核与原型内置的 C++ host_verify 在 %.9g 打印精度下逐项一致（100/100）。复核必须以落盘的 float32 输入为准：生成阶段的 double 值经 float32 落盘存在舍入，若用落盘前的 double 值做参考会把误差高估至多约 40% 相对量级，本节表格均为落盘输入的复核值。
 
 边界：每次运行为独立进程（aclInit 至 aclFinalize），不是同缓冲换输入，后者需单独审查；与完整官方契约不同——原型使用单位 gamma 与必填 rstdOut 副产物，主输出等价不等于接口等价；本轮无任何计时，按 Issue #44 约定禁止报告加速比。原型注释中 KM_DEVICE 由误写 optional 修正为必填（代码本就必填，未改任何行为）。
+
+## 869f383 · 官方 RMSNorm 同缓冲 A/B/A 四宽度真机验收
+
+[设备端回执](https://github.com/18liumin/KernelMind/issues/48#issuecomment-8217953699) 执行审查通过的 d7e2d88f 的 `rmsnorm_retest`（合入后 refactor/kda-npu 与 d7e2d88 在 tools/official_baseline 下零改动），910B4 逻辑卡显式 `KM_DEVICE=0`、CANN 8.5.0 aarch64，仅精度不计时，未执行任何模型候选。二进制 SHA-256 前八位 7ad8f66f，单次路径 `rmsnorm_official` 前八位 fc0d7561 与 #44 验收一致；ldd 显示 libascendcl、libnnopbase、libopapi 均解析本机 CANN lib64，无缺失。
+
+输入按文档固定规则生成：A=类别 0（一般分布 U(-2,2)），B=类别 5（一般分布、异种子），rows=8，宽度 64/128/256/512，种子 = 2042×1000003 + 宽度×101 + 类别序号。执行前以落盘 FP32 重读值核验 A/B 两项输出验收区间不相交（双侧区间判据，含交换顺序，四个宽度全部成立）。
+
+单进程同流同组缓冲依次 A/B/A 三轮，每轮整段重写 x、以非有限哨兵覆盖 y 与 rstdOut 后重新准备 executor 执行并逐轮同步核验。8×64 冒烟先行通过，随后 8×128/256/512 逐宽度独立新输出目录执行。四个宽度 12 轮全部退出 0，每轮 JSON 如实记录：
+
+| 宽度 | 轮0 (A) y / rstd | 轮1 (B) y / rstd | 轮2 (A) y / rstd |
+|---:|---|---|---|
+| 64 | 2.07e-07 / 8.31e-08 | 2.46e-07 / 1.15e-07 | 2.07e-07 / 8.31e-08 |
+| 128 | 1.78e-07 / 7.74e-08 | 1.25e-07 / 3.65e-08 | 1.78e-07 / 7.74e-08 |
+| 256 | 1.81e-07 / 6.82e-08 | 1.80e-07 / 6.55e-08 | 1.81e-07 / 6.82e-08 |
+| 512 | 2.25e-07 / 8.57e-08 | 2.06e-07 / 8.06e-08 | 2.25e-07 / 8.57e-08 |
+
+数值为该轮最大绝对误差（y 与 rstd 分列）。同一输入 A 的轮 0 与轮 2 输出文件字节级一致（四个宽度 y 与 rstd 均逐字节相等），复用缓冲未改变结果。
+
+独立核验：落盘 FP32 输入重读后以 FP64 参考另算（与二进制内置 C++ host_verify 完全独立），核对 12 轮的 y 与 rstd 输出文件——长度全部精确（y 为 rows×cols×4，rstd 为 rows×4），非有限值 0，超差 0；12 轮合计最大绝对误差 y 2.46e-07、rstd 1.15e-07，均远低于固定契约容差（atol=1e-5、rtol=2e-5）。
+
+复现命令（`KM_DEVICE` 显式指定获分配的空闲卡，每宽度独立新目录，OUT_DIR 需预创建后传入）：
+
+```sh
+cmake -S tools/official_baseline -B build/official_baseline -DCMAKE_BUILD_TYPE=Release
+cmake --build build/official_baseline --target rmsnorm_retest
+# 按 docs/OFFICIAL_BASELINES.md 生成 input_A.bin（类别 0）/ input_B.bin（类别 5）后：
+KM_DEVICE=0 build/official_baseline/rmsnorm_retest input_A.bin input_B.bin 8 512 OUT_DIR
+# 三轮各输出一行 JSON；OUT_DIR 写入 y_round{0,1,2}.bin / rstd_round{0,1,2}.bin
+```
+
+边界：executor 由每轮重备（CANN 8.5.0 无公开销毁接口，三轮为限）；输出目录须预先存在，二进制不创建目录（写失败即退出非零，不产生部分成功记录）；本轮无任何计时，按 Issue #48 约定禁止报告加速比。
