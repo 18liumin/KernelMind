@@ -1,5 +1,9 @@
 # 交给下一位 Agent 的 NPU 调试手册
 
+## M2 实验交接
+
+[PR #30 验收清单](https://github.com/18liumin/KernelMind/pull/30#issuecomment-8208659915) 仅适用于 `4939c4b2` 的 RMSNorm 实验。设备 Agent 先确认源码与动态库对应，再逐段检查四种宽度和尾行。严格精度校验全过后方可交错计时。主线 Agent 复核原始配对数据，默认搜索保持不变。
+
 ## 验收目标
 
 在已获授权的 Linux 昇腾主机上解压源码，进入 KernelMind 根目录。先读 README.md、本文、docs/DESIGN.md 和 docs/VALIDATION.md。目标是让同一份源码在目标机通过五算子精度回放和多核调度验证。保留 CPU 回归，不放宽容差，不改参考值，不用 CPU 输出伪装设备结果。先读 [910B4 首验](NPU_RESULTS.md)。新版本需复测基线与候选是否分别加载自身的动态库。
