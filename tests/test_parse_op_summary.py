@@ -2,12 +2,16 @@
 
 Covers: shuffled-order normal summaries (repeats 10 and 3) with exact
 median and valid-count assertions, whitespace-padded numeric fields,
-missing columns, unit mismatch (renamed unit suffix), empty csv,
-unreadable file, unexpected op name / op type / task type, multiple
-devices, mixed stream, duplicate start times, non-finite start or
-duration, non-positive duration, wrong task count (too few / too many),
-and sanitized error output that never echoes input values. The tool
-never executes anything and reads only offline CSV text.
+missing columns, unit mismatch (renamed unit suffix), duplicated
+required columns (DictReader-overwrite regression), row width mismatch,
+empty required identifiers (Device_id / Stream ID / Task ID), empty
+csv, unreadable file, undecodable bytes, oversized fields (csv.Error),
+unexpected op name / op type / task type, multiple devices, mixed
+stream, duplicate start times, non-finite start or duration,
+non-positive duration, wrong task count (too few / too many),
+overflow-safe median (huge equal durations stay finite and standard
+JSON), and sanitized error output that never echoes input values. The
+tool never executes anything and reads only offline CSV text.
 """
 import contextlib
 import io
@@ -205,6 +209,83 @@ class ParseRejected(unittest.TestCase):
         extra["Task Start Time(us)"] = "1798583671600000.000"
         self.check(self.rows + [extra], "unexpected task count")
 
+    def test_duplicate_required_column(self):
+        # regression: a second "Task Duration(us)" column must not be
+        # silently collapsed (DictReader keeps only one value)
+        path = os.path.join(self.tmp, "dup.csv")
+        head = ",".join(list(HEADER) + ["Task Duration(us)"])
+        lines = [head]
+        for r in self.rows:
+            lines.append(",".join([r[c] for c in HEADER] + ["999"]))
+        with open(path, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        with self.assertRaises(pos.Invalid) as ctx:
+            pos.parse(path, 3)
+        self.assertEqual(str(ctx.exception), "duplicate columns")
+
+    def test_row_width_extra(self):
+        path = write_csv(self.tmp, self.rows)
+        lines = open(path).read().splitlines()
+        lines[1] += ",7"
+        with open(path, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        with self.assertRaises(pos.Invalid) as ctx:
+            pos.parse(path, 3)
+        self.assertEqual(str(ctx.exception), "row width mismatch")
+
+    def test_row_width_short(self):
+        path = write_csv(self.tmp, self.rows)
+        lines = open(path).read().splitlines()
+        lines[1] = lines[1].rsplit(",", 1)[0]
+        with open(path, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        with self.assertRaises(pos.Invalid) as ctx:
+            pos.parse(path, 3)
+        self.assertEqual(str(ctx.exception), "row width mismatch")
+
+    def test_empty_device_id(self):
+        rows = [dict(r) for r in self.rows]
+        rows[2]["Device_id"] = ""
+        self.check(rows, "empty required field")
+
+    def test_empty_stream_id(self):
+        rows = [dict(r) for r in self.rows]
+        rows[2]["Stream ID"] = " "
+        self.check(rows, "empty required field")
+
+    def test_empty_task_id(self):
+        rows = [dict(r) for r in self.rows]
+        rows[2]["Task ID"] = ""
+        self.check(rows, "empty required field")
+
+    def test_undecodable_bytes(self):
+        path = os.path.join(self.tmp, "bad.csv")
+        with open(path, "wb") as f:
+            f.write(b"\xff\xfe\x00\x01not utf8")
+        with self.assertRaises(pos.Invalid) as ctx:
+            pos.parse(path, 3)
+        self.assertEqual(str(ctx.exception), "cannot read csv")
+
+    def test_oversized_field(self):
+        path = os.path.join(self.tmp, "big.csv")
+        head = ",".join(HEADER)
+        huge = "x" * 200000
+        first = self.rows[0]
+        lines = [head, ",".join([first[c] for c in HEADER[:-1]] + [huge])]
+        with open(path, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        with self.assertRaises(pos.Invalid) as ctx:
+            pos.parse(path, 3)
+        self.assertEqual(str(ctx.exception), "cannot read csv")
+
+
+class MedianSafety(unittest.TestCase):
+    def test_median_helper_pairs(self):
+        self.assertEqual(pos._median([1.0, 2.0, 4.0]), 2.0)
+        self.assertEqual(pos._median([1.0, 2.0]), 1.5)
+        self.assertEqual(pos._median([1e308, 1e308]), 1e308)
+        self.assertEqual(pos._median([1e300, 2e300]), 1.5e300)
+
 
 class CliBehaviour(unittest.TestCase):
     def setUp(self):
@@ -249,6 +330,24 @@ class CliBehaviour(unittest.TestCase):
         proc = self.run_cli(self.path)
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("usage:", proc.stderr)
+
+    def test_cli_huge_equal_durations_standard_json(self):
+        # all durations 1e308: a naive (a+b)/2 median overflows to inf
+        rows = [dict(r) for r in make_rows(1)]
+        for r in rows:
+            r["Task Duration(us)"] = "1e308"
+        path = write_csv(self.tmp, rows)
+        proc = self.run_cli(path, "--repeats", "1")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+        def reject(constant):
+            raise AssertionError("non-standard JSON constant: " + constant)
+
+        payload = json.loads(proc.stdout, parse_constant=reject)
+        self.assertEqual(payload["valid_count"], 7)
+        self.assertEqual(payload["median_duration_us"], 1e308)
+        self.assertNotIn("Infinity", proc.stdout)
+        self.assertNotIn("NaN", proc.stdout)
 
 
 if __name__ == "__main__":

@@ -12,8 +12,11 @@ only re-parses an offline report file.
 The parser is constrained to one device, one stream and the fixed target
 op km_op on AI_VECTOR_CORE. Required columns (exact names, exact unit
 suffix) are Device_id, Task ID, Stream ID, Op Name, OP Type, Task Type,
-Task Start Time(us) and Task Duration(us); a column renamed to a
-different unit is rejected as a unit mismatch.
+Task Start Time(us) and Task Duration(us); missing columns, a renamed
+unit and duplicated required columns are rejected. Every data row must
+match the header width and carry a non-empty value for every required
+column. Unreadable, undecodable or malformed CSV input is rejected with
+a fixed reason and never echoes the path or file content.
 
 Every data row must be the target op; multiple devices and mixed
 streams are rejected. Task Start Time(us) values must be finite, unique
@@ -22,7 +25,8 @@ finite and strictly positive. Rows are sorted numerically by start time
 and the task count must equal 7*repeats+2: a warm-up launch and a final
 input-rewrite launch bracket 7 batches of `repeats` timed launches, so
 dropping the first and the last task leaves exactly 7*repeats valid
-durations.
+durations. The median is computed without an overflowing sum and must
+be finite; otherwise a fixed overflow error is reported.
 
 Output is one sanitized JSON object on stdout: the repeats value, the
 total task count, the valid count and the median Task Duration(us) of
@@ -34,7 +38,6 @@ import argparse
 import csv
 import json
 import math
-import statistics
 import sys
 
 REQUIRED_COLUMNS = (
@@ -61,48 +64,69 @@ class Invalid(Exception):
     """Fixed reason string; never carries values from the input file."""
 
 
-def _number(field):
-    text = (field or "").strip()
+def _number(text):
     try:
-        return float(text)
+        return float((text or "").strip())
     except ValueError:
         raise Invalid("invalid number")
+
+
+def _median(sorted_values):
+    """Overflow-safe median: never averages two large values directly."""
+    n = len(sorted_values)
+    if n % 2:
+        return sorted_values[n // 2]
+    lo = sorted_values[n // 2 - 1]
+    hi = sorted_values[n // 2]
+    return lo + (hi - lo) / 2.0
 
 
 def parse(path, repeats):
     try:
         with open(path, newline="") as f:
-            reader = csv.DictReader(f)
-            columns = reader.fieldnames or []
-            rows = list(reader)
-    except OSError:
+            reader = csv.reader(f)
+            try:
+                header = next(reader)
+            except StopIteration:
+                raise Invalid("empty csv")
+            raw_rows = list(reader)
+    except (OSError, UnicodeDecodeError, csv.Error):
         raise Invalid("cannot read csv")
-    stripped = {c for c in columns if c is not None}
+    stripped = {name for name in header if name}
     for column in REQUIRED_COLUMNS:
         if column in stripped:
             continue
         base = UNIT_COLUMNS.get(column)
-        if base and any(c is not None and c.startswith(base + "(") for c in stripped):
+        if base and any(name.startswith(base + "(") for name in stripped):
             raise Invalid("unit mismatch")
         raise Invalid("missing columns")
-    if not rows:
+    if any(header.count(column) != 1 for column in REQUIRED_COLUMNS):
+        raise Invalid("duplicate columns")
+    if not raw_rows:
         raise Invalid("empty csv")
+    width = len(header)
+    rows = []
+    for raw in raw_rows:
+        if len(raw) != width:
+            raise Invalid("row width mismatch")
+        row = dict(zip(header, raw))
+        if any(not (row.get(c) or "").strip() for c in REQUIRED_COLUMNS):
+            raise Invalid("empty required field")
+        rows.append(row)
     devices = set()
     streams = set()
     starts = []
     durations = []
     for row in rows:
-        if row.get("Op Name") != OP_NAME or row.get("OP Type") != OP_TYPE:
+        if row["Op Name"].strip() != OP_NAME or row["OP Type"].strip() != OP_TYPE:
             raise Invalid("unexpected op")
-        if row.get("Task Type") != TASK_TYPE:
+        if row["Task Type"].strip() != TASK_TYPE:
             raise Invalid("unexpected op")
-        devices.add((row.get("Device_id") or "").strip())
-        streams.add((row.get("Stream ID") or "").strip())
-        start = _number(row.get("Task Start Time(us)"))
-        duration = _number(row.get("Task Duration(us)"))
-        if not math.isfinite(start):
-            raise Invalid("non-finite value")
-        if not math.isfinite(duration):
+        devices.add(row["Device_id"].strip())
+        streams.add(row["Stream ID"].strip())
+        start = _number(row["Task Start Time(us)"])
+        duration = _number(row["Task Duration(us)"])
+        if not math.isfinite(start) or not math.isfinite(duration):
             raise Invalid("non-finite value")
         if duration <= 0:
             raise Invalid("non-positive duration")
@@ -118,12 +142,15 @@ def parse(path, repeats):
     if len(rows) != expected:
         raise Invalid("unexpected task count")
     durations.sort(key=lambda item: item[0])
-    valid = [duration for _, duration in durations[1:-1]]
+    valid = sorted(duration for _, duration in durations[1:-1])
+    median = _median(valid)
+    if not math.isfinite(median):
+        raise Invalid("median overflow")
     return {
         "repeats": repeats,
         "task_count": len(rows),
         "valid_count": len(valid),
-        "median_duration_us": statistics.median(valid),
+        "median_duration_us": median,
     }
 
 
