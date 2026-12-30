@@ -352,6 +352,50 @@ class OutputRejections(Base):
         self.assertEqual(self.run_reject_args(output=out),
                          "output must stay outside the snapshot")
 
+    def test_short_write_completes_file(self):
+        # mainline's reproduction: os.write returns after one byte; the
+        # converter must loop until the whole payload is on disk.
+        import unittest.mock as mock
+        original = os.write
+
+        def short_write(fd, data):
+            return original(fd, bytes(data[:1]))
+
+        self.write_mapping([self.entry()])
+        with mock.patch("os.write", side_effect=short_write):
+            n = import_cannbot.import_cards(self.snap, self.mapping, self.output)
+        self.assertEqual(n, 1)
+        cards = json.loads(self.output.read_text(encoding="utf-8"))
+        self.assertEqual(len(cards), 1)
+        self.assertEqual(cards[0]["text"], "line one\nsecond line")
+
+    def test_zero_progress_write_fails_and_cleans_up(self):
+        import unittest.mock as mock
+        self.write_mapping([self.entry()])
+        with mock.patch("os.write", return_value=0):
+            with self.assertRaises(import_cannbot.Reject) as cm:
+                import_cannbot.import_cards(self.snap, self.mapping, self.output)
+        self.assertEqual(str(cm.exception), "output write made no progress")
+        self.assertFalse(self.output.exists())
+
+    def test_mid_write_failure_fails_and_cleans_up(self):
+        import unittest.mock as mock
+        original = os.write
+        calls = {"n": 0}
+
+        def flaky(fd, data):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return original(fd, bytes(data[:1]))
+            raise OSError("device gone")
+
+        self.write_mapping([self.entry()])
+        with mock.patch("os.write", side_effect=flaky):
+            with self.assertRaises(import_cannbot.Reject) as cm:
+                import_cannbot.import_cards(self.snap, self.mapping, self.output)
+        self.assertEqual(str(cm.exception), "cannot write output")
+        self.assertFalse(self.output.exists())
+
 
 class LimitRejections(Base):
     def test_rejects_over_card_limit(self):

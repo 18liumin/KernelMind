@@ -167,6 +167,10 @@ def _load_mapping(path: Path):
 
 
 def _write_exclusive(output: Path, data: bytes):
+    """Write all of data to a new exclusive file; on a short write loop
+    until complete; on zero progress or a mid-write error remove the
+    partially written file (it was created by this very call, so the
+    unlink can never damage pre-existing data) and raise Reject."""
     try:
         fd = os.open(str(output), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
     except FileExistsError:
@@ -174,9 +178,27 @@ def _write_exclusive(output: Path, data: bytes):
     except OSError:
         raise Reject("cannot create output")
     try:
-        os.write(fd, data)
+        view = memoryview(data)
+        while view:
+            written = os.write(fd, view)
+            if not isinstance(written, int) or written <= 0:
+                raise Reject("output write made no progress")
+            view = view[written:]
+    except Reject:
+        _discard_new_file(output)
+        raise
+    except OSError:
+        _discard_new_file(output)
+        raise Reject("cannot write output")
     finally:
         os.close(fd)
+
+
+def _discard_new_file(output: Path):
+    try:
+        os.unlink(str(output))
+    except OSError:
+        pass
 
 
 def import_cards(snapshot: Path, mapping_path: Path, output: Path) -> int:
