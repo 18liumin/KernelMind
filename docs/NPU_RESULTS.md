@@ -233,8 +233,9 @@ ReduceSum 8×512 七批主机同步计时中位数为单核 106.0983 µs、四�
 cmake -S tools/official_baseline -B build/official_baseline -DCMAKE_BUILD_TYPE=Release
 cmake --build build/official_baseline --target rmsnorm_retest
 # 按 docs/OFFICIAL_BASELINES.md 生成 input_A.bin（类别 0）/ input_B.bin（类别 5）后：
-KM_DEVICE=0 build/official_baseline/rmsnorm_retest input_A.bin input_B.bin 8 512 OUT_DIR
+OUT_DIR="$(mktemp -d)" || exit 1
+KM_DEVICE="${KM_DEVICE:?指定已分配空闲卡}" build/official_baseline/rmsnorm_retest input_A.bin input_B.bin 8 512 "$OUT_DIR"
 # 三轮各输出一行 JSON；OUT_DIR 写入 y_round{0,1,2}.bin / rstd_round{0,1,2}.bin
 ```
 
-边界：executor 由每轮重备（CANN 8.5.0 无公开销毁接口，三轮为限）；输出目录须预先存在，二进制不创建目录（写失败即退出非零，不产生部分成功记录）；本轮无任何计时，按 Issue #48 约定禁止报告加速比。
+边界：executor 由每轮重备（CANN 8.5.0 无公开销毁接口，三轮为限）；输出目录须预先存在，二进制不创建目录（须核对退出码和全部输出文件，失败时可能留有部分记录）；本轮无任何计时，按 Issue #48 约定禁止报告加速比。
