@@ -210,7 +210,7 @@ ReduceSum 8×512 七批主机同步计时中位数为单核 106.0983 µs、四�
 
 ## 869f383 · 官方 RMSNorm 同缓冲 A/B/A 四宽度真机验收
 
-[设备端回执](https://github.com/18liumin/KernelMind/issues/48#issuecomment-8217793210) 执行审查通过的 d7e2d88f 的 `rmsnorm_retest`（合入后 refactor/kda-npu 与 d7e2d88 在 tools/official_baseline 下零改动），910B4 逻辑卡显式 `KM_DEVICE=0`、CANN 8.5.0 aarch64，仅精度不计时，未执行任何模型候选。二进制 SHA-256 前八位 7ad8f66f，单次路径 `rmsnorm_official` 前八位 fc0d7561 与 #44 验收一致；ldd 显示 libascendcl、libnnopbase、libopapi 均解析本机 CANN lib64，无缺失。
+[设备端回执](https://github.com/18liumin/KernelMind/issues/48#issuecomment-8217953699) 执行审查通过的 d7e2d88f 的 `rmsnorm_retest`（合入后 refactor/kda-npu 与 d7e2d88 在 tools/official_baseline 下零改动），910B4 逻辑卡显式 `KM_DEVICE=0`、CANN 8.5.0 aarch64，仅精度不计时，未执行任何模型候选。二进制 SHA-256 前八位 7ad8f66f，单次路径 `rmsnorm_official` 前八位 fc0d7561 与 #44 验收一致；ldd 显示 libascendcl、libnnopbase、libopapi 均解析本机 CANN lib64，无缺失。
 
 输入按文档固定规则生成：A=类别 0（一般分布 U(-2,2)），B=类别 5（一般分布、异种子），rows=8，宽度 64/128/256/512，种子 = 2042×1000003 + 宽度×101 + 类别序号。执行前以落盘 FP32 重读值核验 A/B 两项输出验收区间不相交（双侧区间判据，含交换顺序，四个宽度全部成立）。
 
