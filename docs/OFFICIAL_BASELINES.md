@@ -84,6 +84,46 @@ build/official_baseline/rmsnorm_retest input_A.bin input_B.bin 8 512 "$OUT"
 
 **已知缺口**：executor 由每轮 `GetWorkspaceSize` 新建、无公开销毁接口（CANN 8.5.0 头文件未提供），原型以三轮为限；不计时，不与任何模型候选同跑。
 
+## 官方 RMSNorm 绝对耗时采集模式（Issue #50，待复审后才上机）
+
+`tools/official_baseline/rmsnorm_timing.cpp` 为独立计时原型，单次路径 `rmsnorm_official` 与同缓冲路径 `rmsnorm_retest` 均保持不动。协议：
+
+1. **固定口径**：官方完整双输出 y+rstd、单位 gamma、rows×cols FP32 输入；计时输入为 A，另取已验证的 B 用于计时后换入核验（A 计时前核验、B 计时后核验，任一失败该轮全部样本无效）。
+2. **executor 资源回收机制（已查实，CANN 8.5.0）**：`aclDestroyAclOpExecutor`（aclnn/acl_meta.h:102，符号定义于 libnnopbase.so）在同步后释放每轮新建的 executor；另有 `aclSetAclOpExecutorRepeatable`（acl_meta.h:101）。本工具不复用 executor：每次迭代完整走 GetWorkspaceSize → 执行 → 同步 → Destroy，SetRepeatable 复用通道不用。
+3. **计时边界（双时钟，单位一律 µs，声明于每行 JSON 的 `timing_boundaries` 字段）**：
+   - `prep_us`：主机 steady_clock，仅包 aclnnRmsNormGetWorkspaceSize（executor 准备）；
+   - `workspace_alloc_us`：仅 workspace 需扩容时的分配耗时，不需分配记 0.0，扩容次数单列；
+   - `invoke_wall_us`：主机 steady_clock，仅包异步 aclnnRmsNorm 调用；
+   - `invoke_event_us`：设备时间——同流事件对夹住 aclnnRmsNorm，同步后取 `aclrtEventElapsedTime`（ms×1000）；
+   - `sync_us`：仅包 aclrtSynchronizeStream；
+   - `destroy_us`：仅包 aclDestroyAclOpExecutor；
+   - `copy_out_us`：仅包 y 与 rstd 的 D2H 拷贝。
+   组内固定 3 次预热，预热走同一管线、样本单列（`warmup_*`），绝不混入正式样本。
+4. **有效性门控**：每次计时迭代后即做 FP64 host_verify（实际 FP32 输入、固定契约容差、有限性先行）；核验失败或任一样本非有限/为负/计数不符，立即停止且不发布任何有效样本（非零退出）。
+5. **采样规模**：`GROUPS`（默认 5）组 × `ITERS`（默认 30）次逐宽度采集；每行 JSON 保留原始样本数组、单位（`"us"`）、组号、行宽、设备号、SoC 名与 ACL 版本摘要。
+6. **仅绝对耗时**：禁止与任何单输出实现比较、禁止加速比；`tools/official_baseline/__init__.py` 的 `validate_timing_group` / `timing_phase_stats` 提供离线复核——缺失样本、NaN/Inf、负值、单位错误、计数不符一律 ValueError 拒绝，stats 只产 min/median/mean/max 绝对统计不产比值。
+
+**可复现命令**（本轮仅编译链接与主机回归；上机待复审授权后按获分配空闲卡执行）：
+
+```sh
+cmake -S tools/official_baseline -B build/official_baseline -DCMAKE_BUILD_TYPE=Release
+cmake --build build/official_baseline --target rmsnorm_timing
+# 生成 A/B（rows=8，cols ∈ {64,128,256,512}，类别 0/5 文档种子规则）后：
+KM_DEVICE="${KM_DEVICE:?must be the explicitly assigned idle card}" \
+OUT="$(mktemp -d)" # OUT 需预创建
+build/official_baseline/rmsnorm_timing input_A.bin input_B.bin 8 512 5 30 "$OUT/t" 2>&1 | tee "$OUT/timing.jsonl"
+# 每组一行 JSON：原始样本数组 + 单位 + 次数 + SoC/ACL 版本摘要
+# 离线复核（离线异常样例见 tests/test_official_baseline.py::TimingSamples）：
+python3 - <<'PY'
+import json, sys
+sys.path.insert(0, "tools")
+import official_baseline as ob
+for line in open("OUT/timing.jsonl"):
+    rec = ob.validate_timing_group(json.loads(line))
+    print(rec["group"], ob.timing_phase_stats(rec)["invoke_event_us"])
+PY
+```
+
 ## 测试
 
 `tests/test_official_baseline.py`（全离线）：矩阵完整性与缺口如实性、形状/非有限/加速比门控、文档齐备性、本机 CANN 存在时的只读头文件双段签名与 `nm -D` 导出核验（无 CANN 自动跳过）、`KM_OFFICIAL_BUILD=1` 时的编译 + `ldd` 链接归属测试（仅授权主机）。运行：`PYTHONPATH=src python3 -m unittest discover -s tests -p test_official_baseline.py`。

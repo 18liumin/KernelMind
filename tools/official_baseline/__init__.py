@@ -379,3 +379,68 @@ def inputs_distinguishable(x_a, x_b):
                                     (TASK_ATOL + TASK_RTOL * abs(b))
                        for a, b in zip(rstd_a, rstd_b))
     return y_differs and rstd_differs
+
+TIMING_PHASES = ("prep_us", "workspace_alloc_us", "invoke_wall_us",
+                 "invoke_event_us", "sync_us", "destroy_us", "copy_out_us")
+
+
+def validate_timing_group(record):
+    """Validate one rmsnorm_timing group record (a dict, one JSON line).
+
+    Enforces the Issue #50 collection contract: the declared counts must
+    match the sample array lengths, every TIMING_PHASES array must be
+    present, numeric, finite and non-negative, and the record must carry
+    the declared units, device and version summary. Returns the record.
+    Raises ValueError for anything else (offline anomaly rejection:
+    missing samples, NaN, infinity and negative values are all refused).
+    """
+    if not isinstance(record, dict):
+        raise ValueError("timing record must be a dict")
+    required = ("group", "input", "iters", "warmup_iters", "units", "device",
+                "soc", "acl_version") + TIMING_PHASES
+    for key in required:
+        if key not in record:
+            raise ValueError("timing record missing key: %s" % key)
+    if not isinstance(record["iters"], int) or record["iters"] <= 0:
+        raise ValueError("iters must be a positive integer")
+    if not isinstance(record["warmup_iters"], int) or record["warmup_iters"] < 0:
+        raise ValueError("warmup_iters must be a non-negative integer")
+    if record["units"] != "us":
+        raise ValueError("timing units must be 'us'")
+    for phase in TIMING_PHASES:
+        samples = record[phase]
+        if not isinstance(samples, (list, tuple)):
+            raise ValueError("phase %s must be a list" % phase)
+        if len(samples) != record["iters"]:
+            raise ValueError("phase %s has %d samples, expected %d"
+                             % (phase, len(samples), record["iters"]))
+        for s in samples:
+            if not isinstance(s, (int, float)) or isinstance(s, bool):
+                raise ValueError("phase %s contains a non-numeric sample" % phase)
+            if s != s or s in (float("inf"), float("-inf")):
+                raise ValueError("phase %s contains a non-finite sample" % phase)
+            if s < 0:
+                raise ValueError("phase %s contains a negative sample" % phase)
+    return record
+
+
+def timing_phase_stats(record):
+    """Per-phase descriptive stats (min, median, mean, max) over the timed
+    samples of a validated group record. Absolute times only, in the
+    record's declared units; never a ratio. Raises ValueError on an
+    invalid record."""
+    validate_timing_group(record)
+    stats = {}
+    for phase in TIMING_PHASES:
+        samples = sorted(float(s) for s in record[phase])
+        count = len(samples)
+        median = (samples[count // 2] if count % 2
+                  else 0.5 * (samples[count // 2 - 1] + samples[count // 2]))
+        stats[phase] = {
+            "count": count,
+            "min": samples[0],
+            "median": median,
+            "mean": sum(samples) / count,
+            "max": samples[-1],
+        }
+    return stats

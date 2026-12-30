@@ -315,6 +315,84 @@ class InputsDistinguishable(unittest.TestCase):
 
 
 @unittest.skipIf(ob.find_cann() is None, "no local CANN installation")
+class TimingSamples(unittest.TestCase):
+    @staticmethod
+    def make_record(**overrides):
+        record = {
+            "group": 0, "input": "A", "rows": 8, "cols": 512,
+            "warmup_iters": 3, "iters": 5, "units": "us", "device": 0,
+            "soc": "Ascend910B4", "acl_version": "8.5.0",
+            "workspace_reallocs": 1,
+            "prep_us": [100.0] * 5,
+            "workspace_alloc_us": [0.0, 12.5, 0.0, 0.0, 0.0],
+            "invoke_wall_us": [30.0] * 5,
+            "invoke_event_us": [25.0, 24.0, 26.0, 25.5, 24.5],
+            "sync_us": [45.0] * 5,
+            "destroy_us": [8.0] * 5,
+            "copy_out_us": [10.0] * 5,
+        }
+        record.update(overrides)
+        return record
+
+    def test_valid_record_accepted(self):
+        rec = self.make_record()
+        self.assertIs(ob.validate_timing_group(rec), rec)
+
+    def test_stats_absolute_only(self):
+        stats = ob.timing_phase_stats(self.make_record())
+        self.assertEqual(stats["invoke_event_us"]["count"], 5)
+        self.assertEqual(stats["invoke_event_us"]["median"], 25.0)
+        self.assertEqual(stats["invoke_event_us"]["min"], 24.0)
+        self.assertEqual(stats["invoke_event_us"]["max"], 26.0)
+        for phase in ob.TIMING_PHASES:
+            self.assertNotIn("ratio", stats[phase])
+            self.assertNotIn("speedup", stats[phase])
+
+    def test_missing_sample_rejected(self):
+        record = self.make_record()
+        record["invoke_event_us"] = record["invoke_event_us"][:4]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    def test_nan_sample_rejected(self):
+        record = self.make_record()
+        record["sync_us"] = [45.0, float("nan"), 45.0, 45.0, 45.0]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    def test_infinity_sample_rejected(self):
+        record = self.make_record()
+        record["prep_us"] = [100.0, float("inf"), 100.0, 100.0, 100.0]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    def test_negative_sample_rejected(self):
+        record = self.make_record()
+        record["copy_out_us"] = [10.0, -1.0, 10.0, 10.0, 10.0]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    def test_missing_phase_rejected(self):
+        record = self.make_record()
+        del record["destroy_us"]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    def test_wrong_units_rejected(self):
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(self.make_record(units="ms"))
+
+    def test_non_dict_rejected(self):
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group([1, 2, 3])
+
+    def test_non_numeric_sample_rejected(self):
+        record = self.make_record()
+        record["invoke_wall_us"] = [30.0, "30", 30.0, 30.0, 30.0]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+
 class CannReadOnlyChecks(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -423,6 +501,24 @@ class OfficialPrototypeBuildAndLink(unittest.TestCase):
         self.assertTrue((self.build_dir / "rmsnorm_retest").is_file())
         ldd = subprocess.run(
             ["ldd", str(self.build_dir / "rmsnorm_retest")],
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual(ldd.returncode, 0, ldd.stderr)
+        for lib in ("libascendcl.so", "libnnopbase.so", "libopapi.so"):
+            self.assertIn(lib, ldd.stdout)
+            self.assertNotIn(lib + " => not found", ldd.stdout)
+        self.assertIn(str(self.cann), ldd.stdout)
+
+    def test_timing_binary_builds_and_links(self):
+        # Issue #50: the absolute-timing binary must build and link against
+        # the same three CANN libraries. Compile and attribution only; the
+        # binary is never executed by the tests (device run awaits review).
+        build = subprocess.run(
+            ["cmake", "--build", str(self.build_dir), "--target", "rmsnorm_timing"],
+            capture_output=True, text=True, timeout=1800)
+        self.assertEqual(build.returncode, 0, build.stderr[-2000:])
+        self.assertTrue((self.build_dir / "rmsnorm_timing").is_file())
+        ldd = subprocess.run(
+            ["ldd", str(self.build_dir / "rmsnorm_timing")],
             capture_output=True, text=True, timeout=120)
         self.assertEqual(ldd.returncode, 0, ldd.stderr)
         for lib in ("libascendcl.so", "libnnopbase.so", "libopapi.so"):
