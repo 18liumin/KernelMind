@@ -21,7 +21,7 @@ import argparse
 import json
 from pathlib import Path
 
-from kernelmind.backends.ascend.codegen import generate
+from kernelmind.backends.ascend.codegen import generate, generate_vector_experiment
 from kernelmind.tasks import REGISTRY
 
 CANDIDATES = ("vector", "kahan", "plain")
@@ -39,7 +39,12 @@ def main():
     for name in CANDIDATES:
         d = args.output / name
         d.mkdir(parents=True, exist_ok=True)
-        source = generate("rmsnorm", plan, reduction=name, **SCHEDULE)
+        if name == "vector":
+            # experimental entry: fixed to the rmsnorm baseline plan and the
+            # agreed schedule; plain generate() rejects reduction="vector"
+            source = generate_vector_experiment(**SCHEDULE)
+        else:
+            source = generate("rmsnorm", plan, reduction=name, **SCHEDULE)
         (d / "kernel.cpp").write_text(source)
         manifest["schedule"]["reduction"] = name
         (d / "manifest.json").write_text(json.dumps(manifest, indent=1))

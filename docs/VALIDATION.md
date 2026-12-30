@@ -123,7 +123,7 @@ demo 为只读示例，不对其续跑。包内不含编译产物、凭据或历
 5. **中位数溢出**：中位数改为溢出安全计算（偶数个取 `lo + (hi - lo) / 2`，输入先按数值排序），并在最终结果非有限时报固定错误 `median overflow`；`1e308` 级时长输出保持标准 JSON（不再出现 `Infinity`）。
 
 新增负例与边界测试：重复必需列（双 Task Duration(us) 回归）、行宽多/少一字段、Device_id/Stream ID/Task ID 空/空白、非法编码字节、超限字段、`_median` 安全配对；CLI 测试断言 1e308 等长场景输出可被严格 `json.loads`（`parse_constant` 拒绝非标准常量）解析且中位数有限。专项 33 项全过；全套 156 项、149 项通过、7 项跳过（通过数已扣除跳过项）。设备端回放 #24 两个留存 op_summary 不变：各 72 任务、有效 70、中位 97.702 与 25.3205 µs。
-## v1.11 — Experimental vector-reduction RMSNorm candidate (Issue #29)
+## v1.11 — Experimental vector-reduction RMSNorm candidate (Issue #29) — SUPERSEDED by v1.12 (PR #30 review fixes)
 
 `codegen.generate` accepts `reduction="vector"` for the RMSNorm plan: the mean
 step calls `WholeReduceSum<float>` (CANN 8.5.0
@@ -157,3 +157,50 @@ Boundaries and protocol:
   vector structure assertions, sum/max plan rejection, search-space exclusion,
   and CPU end-to-end runs of the generated vector source on all four audited
   widths plus the NaN-rejection width.
+
+## v1.12 — PR #30 review fixes: fp32 64-bit mask, V->S sync, entry isolation
+
+Mainline review of PR #30 (comment 8205702522) found three defects in the
+v1.11 vector candidate; all three are fixed and v1.11's parameter choices
+(128 fp32 per repeat, mask high word set) are retired.
+
+1. **fp32 reduction range is 64 elements per repeat, not 128.** CANN's own
+   built-in operators fix `ELEM_PER_REP_FP32 = 64`
+   (`opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/ascendc/norm_common/
+   reduce_common.h`); `vcadd` (the 910B lowering of `WholeReduceSum`) reduces
+   at most 64 fp32 elements per repeat selected by the low 64 mask bits. The
+   generated call is now `mask[2] = {~0ULL, 0ULL}`,
+   `repeatTime = n / 64` (1..8 for the audited widths, within the 0..255
+   wrapper range check), `srcRepStride = 8` (32B units: 8 blocks of 32B = 64
+   fp32 per repeat), `dstRepStride = 1` (4B units, one float per repeat). The
+   high mask word has no valid fp32 element bits and is zero. The CPU shim no
+   longer sums both mask words (which masked the 128-per-repeat error): it
+   counts only `mask[0]` bits, so an illegal call produces a wrong CPU result
+   and fails tests.
+2. **Explicit V->S sync before the first scalar read.** `vcadd` retires on
+   `PIPE_V` while the <= 8-step combine reads the destination via `GetValue`.
+   Following the CANN built-in pattern (`set_flag`/`wait_flag` with an event
+   from `GetTPipePtr()->FetchEventID(HardEvent::V_S)`, as in
+   `reduce_common.h` before `src_local.GetValue(0)`), the same event pair is
+   emitted between `WholeReduceSum` and the first `GetValue`. The per-op
+   `PipeBarrier<PIPE_ALL>` emitted after every op covers the later in-place
+   reuse of the destination slot by `Duplicate` (dst and src never overlap).
+3. **Experimental entry isolated.** Plain `codegen.generate` now rejects
+   `reduction="vector"` for *every* plan (v1.11 silently accepted `add` with
+   no reduction, and `run --replay` could forward an external schedule into
+   `generate`). The only producer is
+   `codegen.generate_vector_experiment()`: fixed to the rmsnorm baseline plan
+   (no external plan is accepted) and to the agreed schedule
+   `blocks=4/stride/skip_y=False`; `tools/gen_vector_experiment.py` uses it
+   for the vector candidate. Search/selection space still offers only
+   kahan/plain.
+
+Regressions (`tests/test_codegen_vector.py`, 15 items): golden sha256 pins
+default kahan/plain generation byte-for-byte at c88d74a; entry-isolation
+rejections (rmsnorm / add / reducesum via plain `generate`, fixed schedule);
+structure assertions including the V->S ordering (call < set_flag < wait_flag
+< GetValue); CPU end-to-end on all four audited widths; the mainline-required
+segment test (every 64-element segment holds a unique non-zero value, all
+four widths — fails if any segment is skipped); a negative control proving
+the legacy 128-per-repeat parameters now FAIL on the CPU shim; the NaN
+rejection width. Full suite: 171 items, 164 pass, 7 skipped.
