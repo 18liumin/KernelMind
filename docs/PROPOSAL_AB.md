@@ -6,16 +6,16 @@
 python3 tools/compare_proposals.py runs/demo/000001 runs/notes-demo/000001
 ```
 
-退出码：`0` 可配对；`1` 配对条件不满足（附原因）；`2` 输入异常（篡改、symlink、重复 JSON 键、缺失字段、坏摘要等）。输出仅含脱敏 JSON 摘要：可比性结论与原因、命中卡片 ID、源码是否变化，以及"元数据自述"与"可复核事实"的区分。**不输出路径、源码、提示词或卡片正文。**
+退出码：`0` 可配对；`1` 配对条件不满足（附原因）；`2` 输入异常（篡改、换行符改写、非法 UTF-8、坏 JSON、task 类型错误、symlink、重复 JSON 键、缺失字段、坏摘要、读取异常等），固定脱敏消息、**无 traceback、无路径**。输出仅含脱敏 JSON 摘要：可比性结论与原因、命中卡片 ID、源码是否变化，以及"元数据自述"与"可复核事实"的区分。**不输出路径、源码、提示词或卡片正文。**
 
 ## 可复核事实（本工具重算）
 
-- `kernel.cpp` 的 SHA-256 与 `proposal.json` 记录一致（篡改检测）；
+- `kernel.cpp` 的 SHA-256 与 `proposal.json` 记录一致（篡改检测）——**摘要按文件原始字节复算**，换行符改写（如 LF→CRLF）、非法 UTF-8、字节级任何改动都会被拒绝；
 - `contract` 与注册表公开契约一致；
 - `baseline_sha256` 与注册表基线源码重算摘要一致；
 - 两侧 `task`、`contract`、`baseline_sha256`、`parent_sha256`、`model`、`feedback` 对对相等；
 - 双方 `method` 均为 `codex` 且 `model` 为非空相同标识；
-- 第一份不含 `knowledge` 字段；第二份含 `knowledge` 且至少一条卡片匹配任务与环境阶段。
+- 第一份不含 `knowledge` 字段；第二份含 `knowledge`，上下文 `soc`/`cann` 必须为非空字符串，命中卡片必须同时匹配 task、stage、soc、cann（缺失键或错误类型不计入），至少一条命中。
 
 ## 元数据自述（不做已验证声明）
 

@@ -1,13 +1,16 @@
 """Pair-audit two local source proposals: first knowledge-disabled, second knowledge-enabled.
 
-Read-only. Verifies what can be recomputed (source digests, public contract, baseline
-digest from the registry) and labels everything else (model, feedback, parent digest,
-knowledge file digest) as self-reported metadata that is NOT verified here: without the
-original card library supplied, the knowledge digest cannot be re-derived and no claim
-is made that it was verified. Output is a sanitized JSON summary only: no file paths,
-no source text, no prompts, no card bodies. A different source does not imply quality.
+Read-only. Verifies what can be recomputed (raw-byte source digests, public contract,
+baseline digest from the registry) and labels everything else (model, feedback, parent
+digest, knowledge file digest) as self-reported metadata that is NOT verified here:
+without the original card library supplied, the knowledge digest cannot be re-derived
+and no claim is made that it was verified. Output is a sanitized JSON summary only: no
+file paths, no source text, no prompts, no card bodies. A different source does not
+imply quality.
 
 Exit codes: 0 comparable; 1 conditions not met; 2 malformed, tampered or unsafe input.
+Bad JSON, non-UTF-8 data, wrong types and read errors all exit 2 with a fixed,
+sanitized message — never a traceback.
 """
 
 import hashlib
@@ -44,35 +47,47 @@ def unique(pairs):
     return dict(pairs)
 
 
+def read_bytes(folder, name):
+    path = folder / name
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > LIMIT:
+        raise Malformed("expected regular proposal files up to 512 KiB")
+    raw = path.read_bytes()
+    try:
+        return raw, raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise Malformed("proposal file is not valid UTF-8") from None
+
+
 def read_record(folder):
     if folder.is_symlink() or not folder.is_dir():
         raise Malformed("expected a regular proposal directory")
-    meta = {}
-    for name in ("proposal.json", "kernel.cpp"):
-        path = folder / name
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > LIMIT:
-            raise Malformed("expected regular proposal files up to 512 KiB")
-        meta[name] = path.read_text(encoding="utf-8")
-    record = json.loads(meta["proposal.json"], object_pairs_hook=unique)
+    meta_raw, _ = read_bytes(folder, "proposal.json")
+    source_raw, _ = read_bytes(folder, "kernel.cpp")
+    try:
+        record = json.loads(meta_raw, object_pairs_hook=unique)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise Malformed("proposal is not valid JSON") from None
     if not isinstance(record, dict):
         raise Malformed("expected a proposal object")
     missing = [k for k in REQUIRED if k not in record]
     if missing:
         raise Malformed("missing proposal field")
-    return record, meta["kernel.cpp"]
-
-
-def hex64(value, what):
-    if not isinstance(value, str) or not HEX64.fullmatch(value):
-        raise Malformed(f"invalid {what} digest")
-    return value
+    if not isinstance(record["task"], str) or record["task"] not in REGISTRY:
+        raise Malformed("unknown task")
+    # recomputable fact: digest over the raw file bytes, never over normalized text
+    if not isinstance(record["sha256"], str) or not HEX64.fullmatch(record["sha256"]):
+        raise Malformed("invalid source digest")
+    if hashlib.sha256(source_raw).hexdigest() != record["sha256"]:
+        raise Malformed("stored source digest mismatch")
+    for field in ("parent_sha256", "baseline_sha256"):
+        if not isinstance(record[field], str) or not HEX64.fullmatch(record[field]):
+            raise Malformed(f"invalid {field.replace('_sha256', '')} digest")
+    return record
 
 
 def load(folder, expect_knowledge, task_expected=None):
-    record, source = read_record(folder)
+    record = read_record(folder)
     task = record["task"]
-    if task not in REGISTRY:
-        raise Malformed("unknown task")
     if task_expected is not None and task != task_expected:
         raise NotComparable("task differs between proposals")
     # recomputable facts: public contract and baseline digest come from the registry
@@ -81,11 +96,6 @@ def load(folder, expect_knowledge, task_expected=None):
     if record["baseline_sha256"] != hashlib.sha256(
             generate(task, REGISTRY[task].baseline).encode()).hexdigest():
         raise NotComparable("baseline digest does not match the registry baseline")
-    # recomputable fact: stored source digest
-    if record["sha256"] != hashlib.sha256(source.encode()).hexdigest():
-        raise Malformed("stored source digest mismatch")
-    hex64(record["sha256"], "source")
-    hex64(record["parent_sha256"], "parent")
     if record["method"] != "codex":
         raise NotComparable("proposal method is not codex")
     model = record["model"]
@@ -96,7 +106,6 @@ def load(folder, expect_knowledge, task_expected=None):
         if expect_knowledge:
             raise NotComparable("enabled proposal records no knowledge")
         raise NotComparable("first proposal must be knowledge-disabled")
-    context = None
     matched = []
     if expect_knowledge:
         context = record["knowledge"]
@@ -105,12 +114,17 @@ def load(folder, expect_knowledge, task_expected=None):
         for key in ("sha256", "stage", "soc", "cann", "cards"):
             if key not in context:
                 raise Malformed("missing knowledge context field")
-        hex64(context["sha256"], "knowledge file")
+        if not isinstance(context["sha256"], str) or not HEX64.fullmatch(context["sha256"]):
+            raise Malformed("invalid knowledge file digest")
         if context["stage"] not in STAGES:
             raise Malformed("unknown knowledge stage")
+        for key in ("soc", "cann"):
+            if not isinstance(context[key], str) or not context[key].strip():
+                raise Malformed("invalid knowledge environment")
         cards = context["cards"]
         if not isinstance(cards, list) or not cards:
             raise NotComparable("enabled proposal has no matching knowledge cards")
+        env = dict(stage=context["stage"], soc=context["soc"], cann=context["cann"])
         seen = set()
         for card in cards:
             if not isinstance(card, dict):
@@ -119,11 +133,13 @@ def load(folder, expect_knowledge, task_expected=None):
             if not isinstance(cid, str) or not CARD_ID.fullmatch(cid) or cid in seen:
                 raise Malformed("invalid or duplicate knowledge card id")
             seen.add(cid)
-            if card.get("task") == task and card.get("stage") == context["stage"]:
+            # a hit must match task and the full environment (stage, soc, cann);
+            # missing keys or wrong types simply do not count
+            if all(card.get(k) == v for k, v in ((("task", task),) + tuple(env.items()))):
                 matched.append(cid)
         if not matched:
-            raise NotComparable("no knowledge card matches the task and stage")
-    return dict(record=record, source=source, card_ids=matched, task=task)
+            raise NotComparable("no knowledge card matches the task and environment")
+    return dict(record=record, card_ids=matched, task=task)
 
 
 def main(argv=None):
@@ -160,6 +176,9 @@ def main(argv=None):
         code = 1
     except Malformed as exc:
         result = dict(comparable=False, error=str(exc))
+        code = 2
+    except OSError:
+        result = dict(comparable=False, error="cannot read proposal files")
         code = 2
     print(json.dumps(result, ensure_ascii=False))
     return code

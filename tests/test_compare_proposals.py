@@ -38,9 +38,11 @@ def digest(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def card(cid="k.match", task="rmsnorm", stage="codegen"):
-    return dict(id=cid, task=task, stage=stage, soc="Ascend910B4", cann="8.5.0",
-                source="https://example.com/" + cid, text="secret-card-text " + cid)
+def card(cid="k.match", task="rmsnorm", stage="codegen", soc="Ascend910B4",
+         cann="8.5.0", source=None):
+    return dict(id=cid, task=task, stage=stage, soc=soc, cann=cann,
+                source=source or ("https://example.com/" + cid),
+                text="secret-card-text " + cid)
 
 
 def knowledge_ctx(cards):
@@ -194,6 +196,37 @@ class Conditions(Base):
         code, out, _ = self.run_audit(enabled=off)
         self.assertIn("no knowledge card matches", out["reason"])
 
+    def test_card_soc_mismatch_not_counted(self):
+        soc = self.write("soc", CODE_ENABLED,
+                         knowledge=knowledge_ctx([card(cid="k.soc", soc="other")]))
+        code, out, _ = self.run_audit(enabled=soc)
+        self.assertIn("no knowledge card matches the task and environment", out["reason"])
+
+    def test_card_cann_mismatch_not_counted(self):
+        ver = self.write("ver", CODE_ENABLED,
+                         knowledge=knowledge_ctx([card(cid="k.ver", cann="8.5.1")]))
+        code, out, _ = self.run_audit(enabled=ver)
+        self.assertIn("no knowledge card matches the task and environment", out["reason"])
+
+    def test_only_environment_matching_cards_counted(self):
+        mixed = self.write("mixed", CODE_ENABLED, knowledge=knowledge_ctx([
+            card(cid="k.match"), card(cid="k.off", soc="other", task="add")]))
+        code, out, _ = self.run_audit(enabled=mixed)
+        self.assertEqual(code, 0)
+        self.assertEqual(out["card_ids"], ["k.match"])
+
+    def test_context_soc_empty_rejected(self):
+        bad = self.write("soc-ctx", CODE_ENABLED,
+                         knowledge=knowledge_ctx([card()]) | {"soc": ""})
+        code, out, _ = self.run_audit(enabled=bad)
+        self.assertIn("invalid knowledge environment", out["error"])
+
+    def test_context_cann_non_string_rejected(self):
+        bad = self.write("cann-ctx", CODE_ENABLED,
+                         knowledge=knowledge_ctx([card()]) | {"cann": None})
+        code, out, _ = self.run_audit(enabled=bad)
+        self.assertIn("invalid knowledge environment", out["error"])
+
 
 class MalformedInput(Base):
     def assert_err(self, code, out, fragment):
@@ -245,6 +278,30 @@ class MalformedInput(Base):
         code, out, _ = self.run_audit(enabled=self.root / "missing")
         self.assertIn("proposal directory", out["error"])
 
+    def test_crlf_rewrite_detected_as_tamper(self):
+        raw = (self.enabled / "kernel.cpp").read_bytes()
+        (self.enabled / "kernel.cpp").write_bytes(raw.replace(b"\n", b"\r\n"))
+        code, out, _ = self.run_audit()
+        self.assertIn("stored source digest mismatch", out["error"])
+
+    def test_source_invalid_utf8_rejected(self):
+        (self.enabled / "kernel.cpp").write_bytes(b"\xff\xfe invalid \x00\n")
+        code, out, _ = self.run_audit()
+        self.assertIn("not valid UTF-8", out["error"])
+
+    def test_proposal_not_json(self):
+        bad = self.write("brace", CODE_ENABLED, raw_meta="{",
+                         knowledge=knowledge_ctx([card()]))
+        code, out, _ = self.run_audit(enabled=bad)
+        self.assertIn("not valid JSON", out["error"])
+
+    def test_task_array_rejected(self):
+        text = json.loads((self.enabled / "proposal.json").read_text(encoding="utf-8"))
+        text["task"] = ["rmsnorm"]
+        arr = self.write("arr", CODE_ENABLED, raw_meta=json.dumps(text))
+        code, out, _ = self.run_audit(enabled=arr)
+        self.assertIn("unknown task", out["error"])
+
 
 class CLI(unittest.TestCase):
     def setUp(self):
@@ -267,6 +324,24 @@ class CLI(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
         payload = json.loads(r.stdout)
         self.assertFalse(payload["comparable"])
+
+    def test_cli_bad_json_no_traceback_no_paths(self):
+        a = self.root / "a"
+        a.mkdir()
+        (a / "kernel.cpp").write_text("int x;\n", encoding="utf-8")
+        (a / "proposal.json").write_text("{", encoding="utf-8")
+        b = self.root / "b"
+        b.mkdir()
+        r = subprocess.run([sys.executable, str(ROOT / "tools" / "compare_proposals.py"),
+                            str(a), str(b)],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(r.stderr, "")
+        self.assertNotIn("Traceback", r.stdout + r.stderr)
+        self.assertNotIn(str(self.tmp.name), r.stdout + r.stderr)
+        payload = json.loads(r.stdout)
+        self.assertFalse(payload["comparable"])
+        self.assertIn("proposal", payload["error"])
 
 
 if __name__ == "__main__":
