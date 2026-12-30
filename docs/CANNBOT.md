@@ -2,22 +2,28 @@
 
 本文记录 CANNBot 上游核实结论、本地适配器 `tools/import_cannbot.py` 的使用约定，以及在 910B4 / CANN 8.5.0 真机上对两条 RMSNorm 知识的本机核验。适配器产出与 `docs/KNOWLEDGE.md` 的卡片 schema 完全一致；是否接入生成由主线决定，本工具不做任何自动接入。
 
-## 1. 上游核实（2026-12-30）
+## 1. 上游核实（2026-12-30，待官方交叉链接进一步证实）
 
-**结论：存在可信公开上游，许可明确但其约束需在引用前逐条评估；本仓库当前未复制任何第三方正文。**
+**结论：存在公开候选上游；其"官方身份"与"已获具体用途授权"均未经官方交叉链接证实，标注待核实。本仓库未复制任何第三方正文，交付不依赖官方性结论。**
+
+**公开候选仓库**（均为公开可访问、可固定 revision 的 GitHub 仓库）：
 
 | 项 | 内容 |
 |---|---|
-| 组织 | [hicann (HiCANN)](https://github.com/hicann)，Huawei CANN 官方组织（91 个公开仓库，2025-09-22 创建） |
+| 组织 | [hicann (HiCANN)](https://github.com/hicann)——**公开候选，官方身份待核实**（组织无 bio/官网/官方交叉链接） |
 | 主仓库 | [hicann/cannbot](https://github.com/hicann/cannbot)，固定 revision `d970a618b8b0`（master，2026-12-29） |
 | Skills 仓库 | [hicann/cannbot-skills](https://github.com/hicann/cannbot-skills)，固定 revision `987e3d96b46f`（master） |
 | DSL 仓库 | [hicann/cannbot-dsl](https://github.com/hicann/cannbot-dsl)，固定 revision `7b0d640508c2`（master） |
-| 许可 | 三仓库 LICENSE 均为 **CANN Open Software License Agreement Version 2.0**（华为 CANN 开源许可，GitHub SPDX 显示 NOASSERTION 属正常——非标准 SPDX） |
-| Skills 布局 | `cannbot-skills` 下按领域分包：`communication/`、`graph/`、`infra/`、`model/`、`ops/` 等，每个技能为 `<domain>/<skill-name>/`，含 `SKILL.md` 与可选 `references/`、`evals/`、`assets/`（固定 revision `987e3d96b46f` 下共 9415 个路径，含 60+ 个 `SKILL.md`） |
 
-**许可要点**（LICENSE 原文第 2、3 条）：华为授予有限、免版税、不可再许可、可撤销的许可，仅限为“在华为 AI 处理器和/或本软件的系统中使用”而下载、使用、修改、集成和分发本软件及其衍生作品；不得移除版权声明；分发须随附许可副本。KernelMind 目标为 Ascend 910B4，属于允许的使用范围；但**向上游技能正文做逐字摘录并入本仓库前，需人工确认该范围条款并保留声明**。因此本仓库只交付转换器与自写 fixture，不包含任何上游正文。
+**许可（公开事实，可独立核查）**：三仓库 LICENSE 文件均为 *CANN Open Software License Agreement Version 2.0* 的原文（华为 CANN 开源许可；GitHub SPDX 显示 NOASSERTION 仅因该许可非标准 SPDX）。该许可第 2、3 条为公开条款：授予有限、免版税、不可再许可、可撤销的许可，限为"在华为 AI 处理器和/或本软件的系统中使用"而下载、使用、修改、集成和分发；不得移除版权声明；分发须随附许可副本。
 
-**官方性说明**：hicann 组织无 bio/官网链接；判定依据为——组织名与仓库内容（CANN、AscendC、Kirin 等华为专有名称）、CANN 官方许可协议全文、以及许可主体“between you and Huawei”。如主线对官方性有更强证据要求，本结论可降级为“疑似官方”，不影响适配器交付（不引用正文，无需授权）。
+**待核实项（如实标注）**：
+- hicann 组织与华为的官方关系仅有间接依据（组织名 HiCANN、仓库内容为 CANN/AscendC 等华为专有名称、许可协议主体为"you and Huawei"），**无 hiascend.com 等官方渠道的交叉链接佐证**；
+- KernelMind 引用上游技能正文是否落入许可授权范围属许可条款解读，**设备侧不做"已获授权"的断言**，留给主线评估。
+
+基于以上不确定性，本仓库只交付转换器与自写 fixture，**不包含任何上游正文**；待官方性与授权评估完成后再决定是否引入快照正文。
+
+**Skills 布局（固定 revision `987e3d96b46f` 下经 git trees API 核实）**：`cannbot-skills` 按领域分包：`communication/`、`graph/`、`infra/`、`model/`、`ops/` 等，每个技能为 `<domain>/<skill-name>/`，含 `SKILL.md` 与可选 `references/`、`evals/`、`assets/`，共 9415 个路径、60+ 个 `SKILL.md`。
 
 ## 2. 适配器使用
 
@@ -25,15 +31,15 @@
 python tools/import_cannbot.py SNAPSHOT MAPPING OUTPUT
 ```
 
-- `SNAPSHOT`：`cannbot-skills` 某 revision 的只读本地快照目录（获取方式由人工审核决定，工具不联网、不执行上游代码）。
-- `MAPPING`：人工审核过的 JSON 映射，键为 `soc`（必须 `Ascend910B4`）、`cann`（必须 `8.5.0`）、`entries`（最多 128 项）。每项键为 `id`、`task`、`stage`、`source`、`file`、`sha256`、`start_line`、`end_line`。
-- `OUTPUT`：输出的知识卡片 JSON（UTF-8 数组），每项仅 `id`/`task`/`stage`/`soc`/`cann`/`source`/`text` 七个字符串字段，与 `docs/KNOWLEDGE.md` 表格逐条一致；`text` 取自快照文件 `[start_line, end_line]` 行（去首尾空白，≤600 字符）；`soc`/`cann` 由工具固定盖章。
+- `SNAPSHOT`：`cannbot-skills` 某 revision 的只读本地快照目录（获取方式由人工审核决定，工具不联网、不执行上游代码）。快照根目录本身不得为 symlink；拒绝后统一 `resolve` 再比较，因此快照的祖先路径含别名（如 macOS 临时目录）不影响正常导入。
+- `MAPPING`：人工审核过的 JSON 映射，键为 `soc`（必须 `Ascend910B4`）、`cann`（必须 `8.5.0`）、`entries`（最多 128 项）。每项键为 `id`、`task`、`stage`、`source`、`file`、`sha256`、`start_line`、`end_line`。任意层级的重复 JSON 键均拒绝。
+- `OUTPUT`：输出的知识卡片 JSON（UTF-8 数组），每项仅 `id`/`task`/`stage`/`soc`/`cann`/`source`/`text` 七个字符串字段，与 `docs/KNOWLEDGE.md` 表格逐条一致；`text` 取自快照文件 `[start_line, end_line]` 行（去首尾空白，≤600 字符，不得含 NUL）；`soc`/`cann` 由工具固定盖章。
 
-拒绝规则（固定错误信息，退出码 1，不写输出）：
-- 路径：绝对路径、`..` 穿越、空段、越出快照、任一组件为 symlink、非普通文件；
-- 完整性：`sha256` 非小写 64 位十六进制、与文件字节不匹配（漂移）、文件非 UTF-8、行范围越界或非整数（布尔亦拒）、`text` 为空或超 600 字符；
-- 结构：mapping 键不齐、`entries` 超 128、entry 键不齐、id 重复/非法（1–64 ASCII 字母数字 `._-`）、task 未注册、stage 不在 design/codegen/optimize、source 非 https/含凭据或查询参数/超 300 字符、soc/cann 与固定值不符；
-- 输出：位于快照目录内、序列化后超 256 KiB。
+拒绝规则（固定错误信息，退出码 1，不产生输出文件）：
+- 路径：绝对路径、`..` 穿越、空段、越出快照（resolve 后比较）、任一快照内组件为 symlink、非普通文件、快照根为 symlink；
+- 完整性：`sha256` 非小写 64 位十六进制、与文件字节不匹配（漂移）、文件非 UTF-8、行范围越界或非整数（布尔/浮点/字符串亦拒）、`text` 为空或含 NUL 或超 600 字符；
+- 结构：mapping 键不齐或重复 JSON 键、`entries` 超 128 或非列表、entry 键不齐、id 非字符串/重复/非法（1–64 ASCII 字母数字 `._-`）、task 未注册、stage 不在 design/codegen/optimize、source 非 https/含凭据或查询参数/超 300 字符、soc/cann 与固定值不符；
+- 输出（独占新建，绝不覆盖任何已有数据）：目标已存在（含硬链接——无论指向快照文件还是 mapping）、symlink、与 mapping 同一文件、位于快照内；序列化后（含末尾换行）超 256 KiB。
 
 不联网、不执行快照内任何代码；输出文件不会自动接入任何生成路径。
 
@@ -68,12 +74,12 @@ sed -n '160,180p' <CANN>/opp/.../ascendc/norm_common/reduce_common.h
 **未命中/负例如实记录**：
 - 头文件中无 "RMSNorm" 字面名——归约与同步均为通用原语，不以算子名出现（预期内，非缺陷）；
 - `MAX_REP_NUM = 255` 给出 repeatTime 上界，配合宽度 64–512 得 repeat 1–8，未触及上界；
-- 负例回归由 `tests/test_import_cannbot.py` 覆盖（见下节），包括摘要漂移、symlink、越界等 28 项。
+- 负例回归由 `tests/test_import_cannbot.py` 覆盖（见下节）。
 
-**证据归属**：本节全部为本机 CANN 8.5.0 头文件证据 + KernelMind 自有实验记录；未使用 CANNBot 上游正文，两条知识与上游 Skills 内容是否一致未经对照（如需对照须先按第 1 节评估许可后再读快照）。
+**证据归属**：本节全部为本机 CANN 8.5.0 头文件证据 + KernelMind 自有实验记录；未使用 CANNBot 上游正文，两条知识与上游 Skills 内容是否一致**未经对照**（如需对照须先按第 1 节完成官方性与授权评估后再读快照）。
 
 ## 4. 测试
 
-`tests/test_import_cannbot.py`：28 项合成测试（全部自写 fixture，无第三方正文），覆盖：正常导入 3 项（固定环境盖章、多 stage、空 mapping）、mapping 拒绝 8 项、source 拒绝 2 项、快照文件拒绝 9 项（含 symlink 文件/目录、路径逃逸三类、UTF-8、摘要漂移、行界、600 字符上限）、上限拒绝 4 项（>128 项、>256 KiB 中文满载输出、输出入快照内、快照缺失）、CLI 真实子进程 1 项（往返成功 + 坏 mapping 退出码 1）。
+`tests/test_import_cannbot.py`：全部自写 fixture（无第三方正文），覆盖：正常导入（固定环境盖章、多 stage、空 mapping、祖先别名快照照常导入）、mapping 拒绝（重复 JSON 键含 entry 内、键不齐、环境不符、id 类型/字符集、task/stage 类型与取值、file 类型错误、映射坏 JSON）、source 拒绝（非 https、凭据、查询、超长、类型错误）、快照文件拒绝（摘要漂移与类型、行界与类型（布尔/浮点/字符串）、UTF-8、symlink 文件/目录、三类路径逃逸、快照根 symlink、空 text、NUL 摘录、600 字符上限）、输出拒绝（已存在路径不覆盖、硬链接指向快照文件/mapping 后原文不变、输出等于 mapping、输出 symlink、超限输出不留文件、输出入快照内）、上限（>128 项、快照缺失）、`kernelmind.knowledge.select` 集成回归（命中 2 卡、版本 miss 空、stage miss 空）、CLI 真实子进程（往返成功 + 二次运行拒绝覆盖且原文保持）。
 
-运行方式：`python3 -m unittest tests.test_import_cannbot`（在仓库根目录）。
+运行方式：`PYTHONPATH=src python3 -m unittest discover -s tests -p test_import_cannbot.py`（在仓库根目录；依赖 `src/kernelmind`，`test_*` 需与 `tools/`、`src/` 同级）。
