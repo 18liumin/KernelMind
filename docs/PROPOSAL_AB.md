@@ -4,7 +4,17 @@
 
 ```sh
 python3 tools/compare_proposals.py runs/demo/000001 runs/notes-demo/000001
+# 可选：提供原始卡库，复核知识命中记录
+python3 tools/compare_proposals.py --knowledge cards.json runs/demo/000001 runs/notes-demo/000001
 ```
+
+不带 `--knowledge` 时行为与既有版完全一致。
+
+## 可选 --knowledge FILE（复核原始卡库与命中记录）
+
+提供原始卡库时，按启用侧提案记录的 task/stage/soc/cann 调用 `kernelmind.knowledge.select` 重算：文件 SHA-256 与前三张命中卡，并与提案 `knowledge` 记录中的**完整有序卡片列表逐字段**核对。摘要不一致、无命中、命中集合/顺序或任一字段（来源、正文等）不一致均判不可比（退出 1）。卡库为软链接、坏 JSON、深嵌套 JSON、超长整数、读取异常一律退出 2 且输出固定脱敏消息。
+
+**口径区分**：卡库内容一致仅证明提案记录与该卡库文件相符，**不证明模型实际使用了卡片，也不证明性能**，此声明固定写入输出 `note`。
 
 退出码：`0` 可配对；`1` 配对条件不满足（附原因）；`2` 输入异常（篡改、换行符改写、非法 UTF-8、坏 JSON、task 类型错误、symlink、重复 JSON 键、缺失字段、坏摘要、读取异常等），固定脱敏消息、**无 traceback、无路径**。输出仅含脱敏 JSON 摘要：可比性结论与原因、命中卡片 ID、源码是否变化，以及"元数据自述"与"可复核事实"的区分。**不输出路径、源码、提示词或卡片正文。**
 
