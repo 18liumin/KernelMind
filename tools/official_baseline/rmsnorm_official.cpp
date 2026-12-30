@@ -18,8 +18,9 @@
 //
 // Usage: rmsnorm_official INPUT.bin ROWS COLS [OUT_Y.bin OUT_RSTD.bin]
 // Input: exactly ROWS*COLS little-endian float32, row-major. stdin is not
-// used. KM_DEVICE (optional) must be a plain decimal card id; "-0", " +0",
-// "+1", empty, malformed or out-of-range values are errors, not a fallback.
+// used. KM_DEVICE is required and must be a plain decimal card id; unset,
+// "-0", " +0", "+1", malformed or out-of-range values are errors, not a
+// fallback to card 0.
 
 #include "host_verify.h"
 
