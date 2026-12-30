@@ -4,6 +4,7 @@
 |---|---|
 |第一次运行|[安装与快速开始](../README.md) → [任务契约与源码评测](TASKS.md)|
 |优化已有算子|[调度与复测](TEAM.md) → [连续搜索与恢复](TEAM.md#用-kda-工作区连续搜索) → [自有负载与评测边界](KDA.md)|
+|给源码提案提供知识|[离线检索与来源审计](KNOWLEDGE.md)|
 |研究经验迁移|[跨任务技能](SKILLS.md) → [搜索策略对照和回滚](META.md)|
 |接入昇腾|[上游迁移方案](UPSTREAM.md) → [KDA 执行接口](BRIDGE.md) → [真机调试](NPU_HANDOFF.md)|
 |隔离评测与协作|[CPU 容器验收](SANDBOX.md) → [复测交接模板](../.github/ISSUE_TEMPLATE/device-validation.md)|

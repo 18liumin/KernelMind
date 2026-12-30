@@ -1,0 +1,20 @@
+[
+  {
+    "id": "km.rmsnorm.fp32.segments",
+    "task": "rmsnorm",
+    "stage": "codegen",
+    "soc": "Ascend910B4",
+    "cann": "8.5.0",
+    "source": "https://github.com/18liumin/KernelMind/pull/30#issuecomment-8208253237",
+    "text": "KernelMind 四核 stride 实验仅覆盖宽度 64、128、256、512。FP32 WholeReduceSum 每次处理 64 项，源重复步长为 8 个 32 字节块。每段产生一个结果，组合各段后再计算均值。"
+  },
+  {
+    "id": "km.rmsnorm.vector.sync",
+    "task": "rmsnorm",
+    "stage": "codegen",
+    "soc": "Ascend910B4",
+    "cann": "8.5.0",
+    "source": "https://github.com/18liumin/KernelMind/pull/30#issuecomment-8209192100",
+    "text": "在已验证的 RMSNorm 实验中，WholeReduceSum 写完后通过 V→S 事件同步，再由标量 GetValue 读取。CPU 模拟无法验证设备流水线同步。"
+  }
+]

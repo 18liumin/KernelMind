@@ -13,6 +13,7 @@
 | [M1 · 评测与性能分析](https://github.com/18liumin/KernelMind/milestone/1) | 910B4 已完成五个 FP32 算子的精度验证。RMSNorm 支持计时前换输入、混合尺度检查和严格续跑，msprof 报告可离线复核。 |
 | [M2 · 向量归约](https://github.com/18liumin/KernelMind/milestone/2) | [真机验收通过](https://github.com/18liumin/KernelMind/pull/30#issuecomment-8209192100)，已合入 `d52ebb6`。910B4 / CANN 8.5.0 单种子 2042，主机同步计时。向量版对 Kahan 为 1.20–2.13×，对 plain 为 1.32–1.97×，四宽度共 40 对全胜。默认搜索不变。 |
 | [M3 · 隔离执行与源码修复](https://github.com/18liumin/KernelMind/milestone/3) | 先在 Linux Docker 验证隔离与清理，再测试编译失败修复、预算耗尽、隐藏测试脱敏和中断恢复。 |
+| [M4 · 昇腾知识检索](https://github.com/18liumin/KernelMind/milestone/4) | [离线预览与提案注入](docs/KNOWLEDGE.md)已支持 M2 知识卡。[CANNBot 适配与设备核验](https://github.com/18liumin/KernelMind/issues/31)待验收。 |
 | 后续方向 | 用独立算子和真实负载检验经验迁移，记录失败样本、达标所需次数和端到端收益。 |
 
 性能数据以各实验注明的项目基线为准。CPU 模拟只用于功能回归。最新进展见各里程碑关联的 Issue 和 PR。
