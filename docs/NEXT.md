@@ -86,4 +86,4 @@ python -m unittest discover -s tests -v
 
 [现有字段核对](NPU_RESULTS.md#910b4-利用率字段核对)已完成。先从 #24 留存报告剔除预热和换输入，比较两组稳态管道时间，再决定是否优先优化逐元素归约。未确认指标定义前保持调度策略不变。
 
-[稳态管道统计](NPU_RESULTS.md#rmsnorm-稳态管道时间)支持优先验证向量归约。[PR #30 的独立候选](https://github.com/18liumin/KernelMind/pull/30#issuecomment-8208659915)（`4939c4b2`）已通过离线复审，167 项通过、7 项跳过。设备 Agent 下一步核验库归属和真机精度，固定 4 block、stride、skip_y=false，保留标量 Kahan 与 plain 对照。精度和计时验证完成前不改变搜索空间。
+[真机验收通过](https://github.com/18liumin/KernelMind/pull/30#issuecomment-8209192100)，已合入 `d52ebb6`。910B4 / CANN 8.5.0 单种子 2042，主机同步计时。向量版对 Kahan 为 1.20–2.13×，对 plain 为 1.32–1.97×，四宽度共 40 对全胜。默认搜索不变。 复核时将回执中每个配对数组按顺序转为 `order, baseline_us, winner_us, ratio` 四字段对象，再运行 `tools/verify_confirmation.py`。下一步见 [Docker 验收 #2](https://github.com/18liumin/KernelMind/issues/2)。
