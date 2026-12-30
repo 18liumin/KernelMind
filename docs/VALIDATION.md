@@ -123,3 +123,37 @@ demo 为只读示例，不对其续跑。包内不含编译产物、凭据或历
 5. **中位数溢出**：中位数改为溢出安全计算（偶数个取 `lo + (hi - lo) / 2`，输入先按数值排序），并在最终结果非有限时报固定错误 `median overflow`；`1e308` 级时长输出保持标准 JSON（不再出现 `Infinity`）。
 
 新增负例与边界测试：重复必需列（双 Task Duration(us) 回归）、行宽多/少一字段、Device_id/Stream ID/Task ID 空/空白、非法编码字节、超限字段、`_median` 安全配对；CLI 测试断言 1e308 等长场景输出可被严格 `json.loads`（`parse_constant` 拒绝非标准常量）解析且中位数有限。专项 33 项全过；全套 156 项、149 项通过、7 项跳过（通过数已扣除跳过项）。设备端回放 #24 两个留存 op_summary 不变：各 72 任务、有效 70、中位 97.702 与 25.3205 µs。
+## v1.11 — Experimental vector-reduction RMSNorm candidate (Issue #29)
+
+`codegen.generate` accepts `reduction="vector"` for the RMSNorm plan: the mean
+step calls `WholeReduceSum<float>` (CANN 8.5.0
+`asc/include/basic_api/kernel_operator_vec_reduce_intf.h`; lowers to the `vcadd`
+vector-reduction instruction on Ascend910B via
+`asc/impl/basic_api/dav_c220/kernel_operator_vec_reduce_impl.h`) instead of the
+element-wise scalar Kahan loop. The three candidates differ only in the
+reduction (vector / kahan / plain) under the fixed audited schedule
+`blocks=4, layout=stride, skip_y=False`.
+
+Boundaries and protocol:
+
+- The explicit `uint64_t mask[2]` overload is used with `repeatTime=ceil(n/128)`,
+  `srcRepStride=16` (32B units), `dstRepStride=1`; one float is produced per
+  repeat and combined over at most 4 repeats. The int32 "mask count" overload is
+  a bit-mask on 910B with shift UB for counts above 128 (see
+  `kernel_utils_struct_param.h`) and is deliberately not used.
+- Widths: the vector candidate supports n in {64,128,256,512} only. A kernel
+  guard returns early on other widths, leaving the runner's NaN-initialised
+  output intact, so unsupported inputs fail tolerance checks instead of
+  producing wrong numbers. No tails: every audited width is a whole number of
+  128-element repeats.
+- Kahan compensation does not apply to the hardware reduction; the vector
+  candidate is plain hardware-order summation. Tolerances are unchanged.
+- Not wired into any default path: `selection.space` still only offers
+  kahan/plain, and unknown reductions are rejected, so search, submit and
+  evaluation cannot reach the vector option. `tools/gen_vector_experiment.py`
+  is the only entry point.
+- Offline regressions (`tests/test_codegen_vector.py`): golden sha256 for
+  default kahan/plain generation captured at c88d74a (byte-for-byte unchanged),
+  vector structure assertions, sum/max plan rejection, search-space exclusion,
+  and CPU end-to-end runs of the generated vector source on all four audited
+  widths plus the NaN-rejection width.

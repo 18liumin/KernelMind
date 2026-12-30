@@ -55,4 +55,22 @@ void Sqrt(V z, V a, unsigned n) {
   for (unsigned i = 0; i < n; ++i)
     z.p[i] = std::sqrt(a.p[i]);
 }
+template <class T>
+void WholeReduceSum(T z, T a, const std::uint64_t *mask, int rep, int, int,
+                    int srcRepStride) {
+  // mirrors WholeReduceSum on NPU: per repeat the mask bits select the first
+  // (up to 128) fp32 elements of that repeat; one float is produced per repeat
+  int per = 0;
+  for (int b = 0; b < 64; ++b)
+    per += (int)((mask[0] >> b) & 1ULL);
+  for (int b = 0; b < 64; ++b)
+    per += (int)((mask[1] >> b) & 1ULL);
+  unsigned stride = (unsigned)srcRepStride * 8u; // 32B units -> fp32
+  for (int r = 0; r < rep; ++r) {
+    float s = 0;
+    for (int i = 0; i < per; ++i)
+      s += a.p[(unsigned)r * stride + (unsigned)i];
+    z.p[r] = s;
+  }
+}
 } // namespace AscendC
