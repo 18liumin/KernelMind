@@ -2,7 +2,7 @@
 
 M4 离线接口已合入 `5276ac9`。[离线联测](https://github.com/18liumin/KernelMind/pull/34#issuecomment-8211811067)已通过，使用合成快照与模拟模型。上游官方身份未证实，未导入第三方正文。
 
-M5 与 M3 并行。[离线提案对照](PROPOSAL_AB.md)已合入，主线专项 34/34 通过。[下一步核对原始卡库与命中记录](https://github.com/18liumin/KernelMind/issues/37)。尚未评估生成质量或性能。 设备 Agent 实现，主线复核篡改检测和脱敏。
+M5 与 M3 并行。[卡库与提案记录核验](https://github.com/18liumin/KernelMind/pull/38#issuecomment-8212988019)已通过，专项 49/49。[下一步准备 RMSNorm 同预算对照](https://github.com/18liumin/KernelMind/issues/39)，尚无真实模型收益结论。 设备 Agent 使用自有示例库模拟调用并核查运行条件，主线复核实验条件。
 
 接手基线为 `refactor/kda-npu` 分支的 `5dabab5`（已合并 910B4 首验修复和源码提案）。任务进度见下表。接手时先检查最新提交和工作区，再更新下表。已有真机且目标是调试当前版本的 Agent 可直接按 [NPU 手册](NPU_HANDOFF.md) 开工，无需等待 v1.5。
 
