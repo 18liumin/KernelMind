@@ -292,14 +292,18 @@ def rmsnorm_reference(x):
     return y_ref, rstd_ref
 
 
-def verify_rmsnorm_reference(x, y, rstd, atol=None, rtol=None):
+def verify_rmsnorm_reference(x, y, rstd):
     """Offline-testable host verification of official RMSNorm outputs.
 
     ``x`` is the 2-D input (list of rows), ``y`` the flat row-major main
     output and ``rstd`` the per-row byproduct. Every element of y and rstd
     must be finite (NaN or Inf is a failure even though fabs of NaN never
     updates a max-error accumulator) and must match the FP64 reference within
-    atol + rtol*|ref|. Returns a dict:
+    the FIXED task contract tolerance atol + rtol*|ref| (TASK_ATOL/TASK_RTOL,
+    from tasks/rmsnorm/task.toml). The tolerance cannot be overridden: there
+    are no atol/rtol parameters, so a degenerate tolerance (NaN, Inf, a
+    negative or boolean value) can never turn a wrong output into ok=True.
+    Returns a dict:
 
         {"ok": bool, "max_abs_y": float, "max_abs_rstd": float,
          "non_finite": int, "tolerance_failures": int}
@@ -307,10 +311,8 @@ def verify_rmsnorm_reference(x, y, rstd, atol=None, rtol=None):
     A finite but wrong result counts as a tolerance failure; ok is True only
     with zero non-finite and zero tolerance failures.
     """
-    if atol is None:
-        atol = TASK_ATOL
-    if rtol is None:
-        rtol = TASK_RTOL
+    atol = TASK_ATOL
+    rtol = TASK_RTOL
     rows = len(x)
     cols = len(x[0]) if x else 0
     if rows == 0 or cols == 0:

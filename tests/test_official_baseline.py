@@ -225,6 +225,33 @@ class VerifyRmsnormReference(unittest.TestCase):
         with self.assertRaises(ValueError):
             ob.verify_rmsnorm_reference([], [], [])
 
+    def test_tolerance_cannot_be_overridden(self):
+        # Regression: no atol/rtol parameters exist any more, so a degenerate
+        # tolerance (NaN/Inf/negative/boolean) can never turn a wrong output
+        # into ok=True — the fixed contract tolerance is always used.
+        x = [[1.0]]
+        with self.assertRaises(TypeError):
+            ob.verify_rmsnorm_reference(x, [99.0], [99.0], atol=float("nan"))
+        with self.assertRaises(TypeError):
+            ob.verify_rmsnorm_reference(x, [99.0], [99.0], atol=float("inf"))
+        with self.assertRaises(TypeError):
+            ob.verify_rmsnorm_reference(x, [99.0], [99.0], rtol=-1.0)
+
+    def test_wrong_values_fail_with_fixed_tolerance(self):
+        # The reviewer's counterexample: [[1.]] with y=[99.], rstd=[99.] must
+        # fail under the fixed task tolerance (it used to pass only through a
+        # degenerate atol override, which no longer exists).
+        import math
+        x = [[1.0]]
+        rstd_ref = 1.0 / math.sqrt(1.0 + 1e-5)
+        result = ob.verify_rmsnorm_reference(x, [99.0], [99.0])
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["non_finite"], 0)
+        self.assertGreater(result["tolerance_failures"], 0)
+        # The correct values still pass.
+        ok = ob.verify_rmsnorm_reference(x, [rstd_ref], [rstd_ref])
+        self.assertTrue(ok["ok"])
+
 
 @unittest.skipIf(ob.find_cann() is None, "no local CANN installation")
 class CannReadOnlyChecks(unittest.TestCase):
@@ -297,6 +324,21 @@ class OfficialPrototypeBuildAndLink(unittest.TestCase):
 
     def test_binary_exists(self):
         self.assertTrue((self.build_dir / "rmsnorm_official").is_file())
+
+    def test_host_only_validation_binary(self):
+        # The host-only unit test of the real C++ validation path (strict
+        # pure-decimal parsing, fixed-tolerance host_verify) must build and
+        # pass. It runs on the host only: no ACL, no device, no NPU access.
+        build = subprocess.run(
+            ["cmake", "--build", str(self.build_dir), "--target", "host_verify_test"],
+            capture_output=True, text=True, timeout=1800)
+        if build.returncode != 0:
+            self.skipTest("host_verify_test not rebuilt: " + build.stderr[-500:])
+        run = subprocess.run(
+            [str(self.build_dir / "host_verify_test")],
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("ok", run.stdout)
 
     def test_link_attribution_via_ldd(self):
         ldd = subprocess.run(

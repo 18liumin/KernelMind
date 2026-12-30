@@ -8,21 +8,20 @@
 // the task formula is NOT full interface equality: gamma and rstd are extra
 // work the official interface requires and the task does not.
 //
-// Host verification (host_verify below) is a device-free function: every
-// element of y and rstd must be finite — NaN or Inf is a failure even though
-// fabs(NaN) never updates a max-error accumulator — and every finite element
-// must match the FP64 reference within atol + rtol*|ref|. Any non-finite
-// value or tolerance failure exits non-zero without writing the success
-// summary or the output files. Error shapes and non-finite inputs are also
-// rejected on the host before any device call.
-//
-// This round only compiles and link-verifies the binary; it is NOT executed
-// on the device.
+// All host-side validation (strict pure-decimal parsing of KM_DEVICE / ROWS /
+// COL, exact input length, input finiteness, and the fixed-tolerance host
+// verification of y and rstd against the FP64 reference) lives in the
+// ACL-free header host_verify.h and is unit-tested by host_verify_test.cpp,
+// so the real C++ validation path is exercised without a device. Verification
+// failures exit non-zero before the success summary or output files are
+// written.
 //
 // Usage: rmsnorm_official INPUT.bin ROWS COLS [OUT_Y.bin OUT_RSTD.bin]
 // Input: exactly ROWS*COLS little-endian float32, row-major. stdin is not
-// used. KM_DEVICE (optional) must be a plain non-negative decimal integer;
-// invalid or empty values are errors, not a fallback to card 0.
+// used. KM_DEVICE (optional) must be a plain decimal card id; "-0", " +0",
+// "+1", empty, malformed or out-of-range values are errors, not a fallback.
+
+#include "host_verify.h"
 
 #include "aclnnop/aclnn_rms_norm.h"
 
@@ -38,96 +37,9 @@
 
 namespace {
 
-// Tolerances from the rmsnorm task contract (tasks/rmsnorm/task.toml).
-constexpr double kAtol = 1e-5;
-constexpr double kRtol = 2e-5;
-constexpr double kEpsilon = 1e-5;
-
 void fail(const char *message) {
     std::fprintf(stderr, "error: %s\n", message);
     std::exit(2);
-}
-
-uint64_t checked_mul(uint64_t a, uint64_t b) {
-    if (a != 0 && b > UINT64_MAX / a) {
-        fail("rows*cols overflows");
-    }
-    return a * b;
-}
-
-struct VerifyResult {
-    bool ok;
-    uint64_t non_finite;
-    uint64_t tolerance_failures;
-    double max_abs_y;
-    double max_abs_rstd;
-};
-
-// Device-free host verification, mirrored by the offline-testable python
-// helper official_baseline.verify_rmsnorm_reference.
-VerifyResult host_verify(const std::vector<float> &x,
-                         const std::vector<float> &y,
-                         const std::vector<float> &rstd,
-                         uint64_t rows, uint64_t cols) {
-    VerifyResult r{true, 0, 0, 0.0, 0.0};
-    for (uint64_t row = 0; row < rows; ++row) {
-        double acc = 0.0;
-        for (uint64_t col = 0; col < cols; ++col) {
-            const double v = x[static_cast<size_t>(row * cols + col)];
-            acc += v * v;
-        }
-        const double rstd_ref = 1.0 / std::sqrt(acc / static_cast<double>(cols) + kEpsilon);
-        const double got_rstd = rstd[static_cast<size_t>(row)];
-        if (!std::isfinite(got_rstd)) {
-            r.non_finite += 1;
-            r.ok = false;
-        } else {
-            const double diff = std::fabs(got_rstd - rstd_ref);
-            if (diff > r.max_abs_rstd) {
-                r.max_abs_rstd = diff;
-            }
-            if (diff > kAtol + kRtol * std::fabs(rstd_ref)) {
-                r.tolerance_failures += 1;
-                r.ok = false;
-            }
-        }
-        for (uint64_t col = 0; col < cols; ++col) {
-            const size_t idx = static_cast<size_t>(row * cols + col);
-            const double ref = static_cast<double>(x[idx]) * rstd_ref;
-            const double got = y[idx];
-            if (!std::isfinite(got)) {
-                r.non_finite += 1;
-                r.ok = false;
-                continue;
-            }
-            const double diff = std::fabs(got - ref);
-            if (diff > r.max_abs_y) {
-                r.max_abs_y = diff;
-            }
-            if (diff > kAtol + kRtol * std::fabs(ref)) {
-                r.tolerance_failures += 1;
-                r.ok = false;
-            }
-        }
-    }
-    return r;
-}
-
-// Strict KM_DEVICE parse: only a plain non-negative decimal integer is
-// accepted; empty or malformed values are errors and never fall back to 0.
-int32_t parse_device(const char *text) {
-    if (text == nullptr) {
-        return 0;  // unset -> documented default card 0
-    }
-    if (text[0] == '\0') {
-        fail("KM_DEVICE must be a non-negative integer when set");
-    }
-    char *end = nullptr;
-    const long value = std::strtol(text, &end, 10);
-    if (end == text || *end != '\0' || value < 0 || value > INT32_MAX) {
-        fail("KM_DEVICE must be a non-negative integer when set");
-    }
-    return static_cast<int32_t>(value);
 }
 
 }  // namespace
@@ -139,20 +51,24 @@ int main(int argc, char **argv) {
         return 2;
     }
     const char *input_path = argv[1];
-    char *rows_end = nullptr;
-    char *cols_end = nullptr;
-    const long rows_l = std::strtol(argv[2], &rows_end, 10);
-    const long cols_l = std::strtol(argv[3], &cols_end, 10);
-    if (rows_end == argv[2] || *rows_end != '\0' || cols_end == argv[3] || *cols_end != '\0' ||
-        rows_l <= 0 || cols_l <= 0) {
-        fail("rows and cols must be positive plain integers");
+    long long rows_ll = 0;
+    long long cols_ll = 0;
+    if (!official_baseline::parse_positive_count(argv[2], &rows_ll) ||
+        !official_baseline::parse_positive_count(argv[3], &cols_ll)) {
+        fail("rows and cols must be positive plain decimal integers");
     }
-    const uint64_t rows = static_cast<uint64_t>(rows_l);
-    const uint64_t cols = static_cast<uint64_t>(cols_l);
-    const uint64_t n = checked_mul(rows, cols);
-    if (n > (static_cast<uint64_t>(1) << 32)) {
-        fail("input too large for this prototype");
+    int32_t device_id = 0;
+    if (!official_baseline::parse_device_id(std::getenv("KM_DEVICE"), &device_id)) {
+        fail("KM_DEVICE must be a plain decimal card id when set");
     }
+    if (rows_ll > (1LL << 31) || cols_ll > (1LL << 31) ||
+        static_cast<unsigned long long>(rows_ll) * static_cast<unsigned long long>(cols_ll) >
+            (1ULL << 32)) {
+        fail("shape too large for this prototype");
+    }
+    const uint64_t rows = static_cast<uint64_t>(rows_ll);
+    const uint64_t cols = static_cast<uint64_t>(cols_ll);
+    const uint64_t n = rows * cols;
 
     std::FILE *in = std::fopen(input_path, "rb");
     if (in == nullptr) {
@@ -174,7 +90,6 @@ int main(int argc, char **argv) {
         }
     }
 
-    const int32_t device_id = parse_device(std::getenv("KM_DEVICE"));
     if (aclInit(nullptr) != ACL_SUCCESS) {
         fail("aclInit failed");
     }
@@ -237,7 +152,7 @@ int main(int argc, char **argv) {
         fail("aclCreateTensor failed");
     }
 
-    const double epsilon = kEpsilon;
+    const double epsilon = official_baseline::kEpsilon;
     uint64_t workspace_size = 0;
     aclOpExecutor *executor = nullptr;
     aclnnStatus status = aclnnRmsNormGetWorkspaceSize(
@@ -268,9 +183,11 @@ int main(int argc, char **argv) {
         fail("aclrtMemcpy device to host failed");
     }
 
-    // Offline host verification: finiteness first (fabs(NaN) never updates a
-    // max-error accumulator), then tolerance against the FP64 reference.
-    const VerifyResult v = host_verify(x, y, rstd, rows, cols);
+    // Fixed-tolerance host verification from host_verify.h: finiteness first
+    // (fabs(NaN) never updates a max-error accumulator), then tolerance
+    // against the FP64 reference with the fixed task contract tolerances.
+    const official_baseline::VerifyResult v = official_baseline::host_verify(
+        x.data(), y.data(), rstd.data(), static_cast<size_t>(rows), static_cast<size_t>(cols));
     if (!v.ok) {
         std::fprintf(stderr,
                      "verification failed: non_finite=%llu tolerance_failures=%llu\n",
