@@ -80,4 +80,4 @@ python -m unittest discover -s tests -v
 
 从 46fb549 起，`kernelmind run rmsnorm --strict --budget 1 --jobs 1` 会在计时前依次执行上述两项检查。续跑时重复传入 `--strict`，切换模式需新建实验。旧状态缺少该字段时按普通模式处理。仅使用支持三轮协议的 runner。
 
-主线在 macOS 上验证了从预算 1 续跑至 2，每个候选均留下 3 轮换输入和 8 行混合尺度记录。省略严格选项的续跑以状态码 2 退出，状态文件逐字节不变。全套 123 项中通过 116 项，跳过 7 项。[910B4 联合流程](NPU_RESULTS.md#rmsnorm-严格模式续跑) 已验收。[主机与设备计时对照](NPU_RESULTS.md#rmsnorm-主机与设备计时对照)已完成。接下来按 D 节实现离线 msprof CSV 解析，用留存数据复核。
+主线在 macOS 上验证了从预算 1 续跑至 2，每个候选均留下 3 轮换输入和 8 行混合尺度记录。省略严格选项的续跑以状态码 2 退出，状态文件逐字节不变。全套 123 项中通过 116 项，跳过 7 项。[910B4 联合流程](NPU_RESULTS.md#rmsnorm-严格模式续跑) 已验收。[主机与设备计时对照](NPU_RESULTS.md#rmsnorm-主机与设备计时对照)已完成。用 `python tools/parse_op_summary.py SUMMARY.csv --repeats 10` 离线复核 #24 的单流报告。下一步核实带宽与计算利用率的来源和单位，缺少硬件指标时不要从任务耗时推算百分比。

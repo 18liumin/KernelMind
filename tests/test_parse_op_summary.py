@@ -225,7 +225,8 @@ class ParseRejected(unittest.TestCase):
 
     def test_row_width_extra(self):
         path = write_csv(self.tmp, self.rows)
-        lines = open(path).read().splitlines()
+        with open(path) as source:
+            lines = source.read().splitlines()
         lines[1] += ",7"
         with open(path, "w") as f:
             f.write("\n".join(lines) + "\n")
@@ -235,7 +236,8 @@ class ParseRejected(unittest.TestCase):
 
     def test_row_width_short(self):
         path = write_csv(self.tmp, self.rows)
-        lines = open(path).read().splitlines()
+        with open(path) as source:
+            lines = source.read().splitlines()
         lines[1] = lines[1].rsplit(",", 1)[0]
         with open(path, "w") as f:
             f.write("\n".join(lines) + "\n")
