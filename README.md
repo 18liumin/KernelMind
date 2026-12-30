@@ -2,6 +2,21 @@
 
 **接手 NPU 调试请先看 [交接手册](docs/NPU_HANDOFF.md)**。另见 [架构与实验协议](docs/DESIGN.md)、[本地验证记录](docs/VALIDATION.md)、[示例看板](demo/index.html)。
 
+下方为 main 分支的 v1.0 用法。使用 NPU 新功能请先切换到 `refactor/kda-npu`。
+
+## NPU 开发路线图
+
+[实时里程碑](https://github.com/18liumin/KernelMind/milestones) · [开发分支](https://github.com/18liumin/KernelMind/tree/refactor/kda-npu) · [真机数据](https://github.com/18liumin/KernelMind/blob/refactor/kda-npu/docs/NPU_RESULTS.md) · [接手手册](https://github.com/18liumin/KernelMind/blob/refactor/kda-npu/docs/NEXT.md)
+
+| 阶段 | 目标与验收条件 |
+|---|---|
+| [M1 · 评测与性能分析](https://github.com/18liumin/KernelMind/milestone/1) | 910B4 已完成五个 FP32 算子的精度验证。RMSNorm 支持计时前换输入、混合尺度检查和严格续跑，msprof 报告可离线复核。 |
+| [M2 · 向量归约](https://github.com/18liumin/KernelMind/milestone/2) | [实验候选](https://github.com/18liumin/KernelMind/pull/30) 在固定四核下与 Kahan、plain 对照。先验证每个 64 元素段和同步，再进行四宽度交错计时。通过精度和性能验收后才考虑纳入搜索。 |
+| [M3 · 隔离执行与源码修复](https://github.com/18liumin/KernelMind/milestone/3) | 先在 Linux Docker 验证隔离与清理，再测试编译失败修复、预算耗尽、隐藏测试脱敏和中断恢复。 |
+| 后续方向 | 用独立算子和真实负载检验经验迁移，记录失败样本、达标所需次数和端到端收益。 |
+
+性能数据以各实验注明的项目基线为准。CPU 模拟只用于功能回归。最新进展见各里程碑关联的 Issue 和 PR。
+
 ## V1.0 入口
 
 - [元策略提案、对照、晋升和回滚](docs/META.md)
