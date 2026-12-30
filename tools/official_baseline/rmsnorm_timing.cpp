@@ -10,36 +10,51 @@
 // verification round (A verified before any timing, B verified after) so a
 // cached or stale result can never be published. Every timed iteration is
 // followed by a full FP64 host verification against the ACTUAL FP32 input
-// (host_verify.h, fixed contract tolerance, finiteness first); a failed
-// verification marks the whole run invalid and no valid samples are emitted.
+// (host_verify.h, fixed contract tolerance, finiteness first). All group
+// records are BUFFERED in memory and published to stdout only after the
+// post-timing swap verification passes: a failed post-verification leaves
+// ZERO valid samples on stdout (non-zero exit).
 //
-// Executor lifecycle (resource recovery VERIFIED in CANN 8.5.0 before this
-// tool was written — no one-shot executor reuse): aclnnRmsNormGetWorkspaceSize
-// produces a fresh executor per iteration and aclDestroyAclOpExecutor
-// (aclnn/acl_meta.h:102, defined in libnnopbase.so) releases it after the
-// stream has been synchronized. Set-repeatable reuse
-// (aclSetAclOpExecutorRepeatable, acl_meta.h:101) also exists but is NOT
-// used: per-iteration create/destroy keeps every sample an honest
-// full-interface round.
+// Executor lifecycle (verified against the official Ascend aclnn
+// documentation, CANN 8.5.0 semantics): for a NON-repeatable executor the
+// framework automatically creates it in aclnnRmsNormGetWorkspaceSize and
+// automatically releases it inside the second-phase aclnnRmsNorm call —
+// "无需手动调用本接口释放" (aclDestroyAclOpExecutor). Manual destruction is
+// required ONLY for a repeatable executor (aclSetAclOpExecutorRepeatable),
+// which this tool does NOT use. Therefore this tool NEVER calls
+// aclDestroyAclOpExecutor: doing so on the auto-released non-repeatable
+// executor would be a double free. Each iteration is a complete honest
+// full-interface round: prepare (auto-create) -> launch (auto-release) ->
+// synchronize.
 //
 // Timing boundaries (both clocks declared per phase, all values in µs):
 //   prep_us            host steady_clock around GetWorkspaceSize only
 //   workspace_alloc_us host steady_clock around workspace (re)allocation,
 //                      0.0 when no allocation was needed; reallocs counted
-//   invoke_wall_us     host steady_clock around the async aclnnRmsNorm call
+//   event_record_us    host steady_clock around the two aclrtRecordEvent
+//                      calls — the declared overhead of inserting the event
+//                      pair into the stream
+//   invoke_wall_us     host steady_clock around the async aclnnRmsNorm call:
+//                      submission ONLY, explicitly NOT the kernel or sync
+//                      latency
 //   invoke_event_us    device time: events recorded on the SAME stream
 //                      immediately before/after aclnnRmsNorm, elapsed
 //                      queried after synchronize (ms * 1000)
 //   sync_us            host steady_clock around aclrtSynchronizeStream
-//   destroy_us         host steady_clock around aclDestroyAclOpExecutor
+//   round_wall_us      CONTINUOUS host wall clock from just before the
+//                      invocation to right after the synchronization
+//                      completes — the full submit-to-done window, so the
+//                      async submission is never mistaken for sync latency
 //   copy_out_us        host steady_clock around the D2H copies of y+rstd
 // Warmup iterations (fixed count per group) run the identical pipeline and
 // are recorded separately; they are never mixed into the timed samples.
 //
 // Usage: rmsnorm_timing INPUT_A.bin INPUT_B.bin ROWS COLS [GROUPS=5 ITERS=30 OUT_DIR]
 // KM_DEVICE (required) selects the explicitly assigned card.
-// Each group prints one JSON line with the RAW per-iteration sample arrays,
-// the counts, the units, the device id, the SoC name and the ACL version.
+// Each buffered group record is one JSON line with the RAW per-iteration
+// sample arrays, the counts, the units, the device id, the SoC name and the
+// ACL version; the batch is released to stdout only after the post-timing
+// swapped-input verification passes.
 
 #include "host_verify.h"
 
@@ -243,9 +258,10 @@ int main(int argc, char **argv) {
     uint64_t workspace_allocated = 0;
 
     // One full verified round: sentinels over both outputs, fresh executor,
-    // launch, sync, copy back, FP64 verify. Reused before the timing (input
-    // A), as a helper for the timed iterations and after the timing (input
-    // B, the swap check). Returns 0 on success.
+    // launch, sync, copy back, FP64 verify. The non-repeatable executor is
+    // auto-released inside the launch call per the Ascend aclnn lifecycle
+    // (this tool never destroys it manually). Reused before the timing
+    // (input A) and after the timing (input B, the swap check).
     const auto verified_round = [&](const float *x_host, const char *stage) -> int {
         if (aclrtMemcpy(x_dev, n * sizeof(float), x_host, n * sizeof(float),
                         ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS ||
@@ -276,9 +292,6 @@ int main(int argc, char **argv) {
         if (aclrtSynchronizeStream(stream) != ACL_SUCCESS) {
             return 1;
         }
-        if (aclDestroyAclOpExecutor(exec) != 0) {
-            return 1;
-        }
         std::vector<float> y(static_cast<size_t>(n));
         std::vector<float> rstd(static_cast<size_t>(rows));
         if (aclrtMemcpy(y.data(), n * sizeof(float), y_dev, n * sizeof(float),
@@ -307,9 +320,9 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    // Timed section. x holds A (written by the pre-timing round); each
-    // iteration measures the declared phases, verifies the outputs against
-    // the FP64 reference of A and destroys its own executor afterwards.
+    // Timed section. x holds A (rewritten by the pre-timing round). Group
+    // records are buffered and only published after the post-timing swapped
+    // verification passes, so a failed post-check leaves zero valid samples.
     if (aclrtMemcpy(x_dev, n * sizeof(float), xa.data(), n * sizeof(float),
                     ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS ||
         aclrtMemcpy(y_dev, n * sizeof(float), sentinel_y.data(), n * sizeof(float),
@@ -319,13 +332,16 @@ int main(int argc, char **argv) {
         fail("aclrtMemcpy timed setup failed");
     }
 
+    std::vector<std::string> records;
+    records.reserve(groups);
     for (size_t g = 0; g < groups; ++g) {
         std::vector<double> prep(warmup + iters, 0.0);
         std::vector<double> ws_alloc(warmup + iters, 0.0);
+        std::vector<double> event_record(warmup + iters, 0.0);
         std::vector<double> invoke_wall(warmup + iters, 0.0);
         std::vector<double> invoke_event(warmup + iters, 0.0);
         std::vector<double> sync(warmup + iters, 0.0);
-        std::vector<double> destroy(warmup + iters, 0.0);
+        std::vector<double> round_wall(warmup + iters, 0.0);
         std::vector<double> copy_out(warmup + iters, 0.0);
         // Warmup runs the identical pipeline first; its samples are kept in
         // the same arrays and SPLIT OFF into warmup_* before reporting.
@@ -354,36 +370,38 @@ int main(int argc, char **argv) {
                 ws_alloc[it] = now_us() - t0;
                 ++reallocs;
             }
+            // round_wall covers the CONTINUOUS window from just before the
+            // start event is inserted to right after the synchronization
+            // completes; invoke_wall below is the async submission only.
+            const double round_t0 = now_us();
+            t0 = now_us();
             if (aclrtRecordEvent(event_start, stream) != ACL_SUCCESS) {
                 fail("aclrtRecordEvent start failed");
             }
+            const double rec_start_us = now_us() - t0;
             t0 = now_us();
             if (aclnnRmsNorm(workspace, ws_size, exec, stream) != 0) {
                 std::fprintf(stderr, "error: group %zu iter %zu: execute failed\n", g, it);
                 return 1;
             }
             invoke_wall[it] = now_us() - t0;
+            t0 = now_us();
             if (aclrtRecordEvent(event_end, stream) != ACL_SUCCESS) {
                 fail("aclrtRecordEvent end failed");
             }
+            event_record[it] = rec_start_us + (now_us() - t0);
             t0 = now_us();
             if (aclrtSynchronizeStream(stream) != ACL_SUCCESS) {
                 std::fprintf(stderr, "error: group %zu iter %zu: synchronize failed\n", g, it);
                 return 1;
             }
             sync[it] = now_us() - t0;
+            round_wall[it] = now_us() - round_t0;
             float event_ms = 0.0f;
             if (aclrtEventElapsedTime(&event_ms, event_start, event_end) != ACL_SUCCESS) {
                 fail("aclrtEventElapsedTime failed");
             }
             invoke_event[it] = static_cast<double>(event_ms) * 1000.0;
-            t0 = now_us();
-            const int destroy_status = aclDestroyAclOpExecutor(exec);
-            destroy[it] = now_us() - t0;
-            if (destroy_status != 0) {
-                std::fprintf(stderr, "error: group %zu iter %zu: executor destroy failed\n", g, it);
-                return 1;
-            }
             t0 = now_us();
             if (aclrtMemcpy(y.data(), n * sizeof(float), y_dev, n * sizeof(float),
                             ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS ||
@@ -410,9 +428,9 @@ int main(int argc, char **argv) {
             }
         }
         const bool ok = samples_valid(prep) && samples_valid(ws_alloc) &&
-                        samples_valid(invoke_wall) && samples_valid(invoke_event) &&
-                        samples_valid(sync) && samples_valid(destroy) &&
-                        samples_valid(copy_out);
+                        samples_valid(event_record) && samples_valid(invoke_wall) &&
+                        samples_valid(invoke_event) && samples_valid(sync) &&
+                        samples_valid(round_wall) && samples_valid(copy_out);
         if (!ok) {
             std::fprintf(stderr, "error: group %zu contains a non-finite or negative "
                                  "sample; no valid samples published\n",
@@ -424,22 +442,26 @@ int main(int argc, char **argv) {
         };
         std::vector<double> w_prep = split(prep, warmup);
         std::vector<double> w_ws = split(ws_alloc, warmup);
+        std::vector<double> w_ev = split(event_record, warmup);
         std::vector<double> w_wall = split(invoke_wall, warmup);
         std::vector<double> w_event = split(invoke_event, warmup);
         std::vector<double> w_sync = split(sync, warmup);
-        std::vector<double> w_destroy = split(destroy, warmup);
+        std::vector<double> w_round = split(round_wall, warmup);
         std::vector<double> w_copy = split(copy_out, warmup);
         std::string out = "{\"group\": ";
-        char head[512];
+        char head[768];
         std::snprintf(head, sizeof(head),
                       "%zu, \"input\": \"A\", \"rows\": %llu, \"cols\": %llu, "
                       "\"warmup_iters\": %zu, \"iters\": %zu, \"units\": \"us\", "
                       "\"device\": %d, \"soc\": \"%s\", \"acl_version\": \"%d.%d.%d\", "
                       "\"workspace_reallocs\": %zu, \"timing_boundaries\": "
-                      "\"prep=GetWorkspaceSize; workspace_alloc=grow only; "
-                      "invoke_wall=async launch; invoke_event=same-stream events; "
-                      "sync=SynchronizeStream; destroy=DestroyAclOpExecutor; "
-                      "copy_out=D2H y+rstd\", ",
+                      "\"prep=GetWorkspaceSize (executor auto-created; auto-released "
+                      "inside aclnnRmsNorm per Ascend aclnn lifecycle, never destroyed "
+                      "manually); workspace_alloc=grow only; event_record=event pair "
+                      "insertion overhead; invoke_wall=async submission only, NOT sync "
+                      "latency; invoke_event=same-stream device events around the "
+                      "launch; sync=SynchronizeStream; round_wall=continuous submit "
+                      "through synchronization complete; copy_out=D2H y+rstd\", ",
                       g, static_cast<unsigned long long>(rows),
                       static_cast<unsigned long long>(cols), warmup, iters,
                       static_cast<int>(device_id),
@@ -448,18 +470,22 @@ int main(int argc, char **argv) {
         out += head;
         append_samples(&out, "warmup_prep_us",
                        std::vector<double>(prep.begin(), prep.begin() + static_cast<long>(warmup)));
+        append_samples(&out, "warmup_event_record_us",
+                       std::vector<double>(event_record.begin(),
+                                           event_record.begin() + static_cast<long>(warmup)));
         append_samples(&out, "warmup_invoke_event_us",
                        std::vector<double>(invoke_event.begin(),
                                            invoke_event.begin() + static_cast<long>(warmup)));
         append_samples(&out, "prep_us", w_prep);
         append_samples(&out, "workspace_alloc_us", w_ws);
+        append_samples(&out, "event_record_us", w_ev);
         append_samples(&out, "invoke_wall_us", w_wall);
         append_samples(&out, "invoke_event_us", w_event);
         append_samples(&out, "sync_us", w_sync);
-        append_samples(&out, "destroy_us", w_destroy);
+        append_samples(&out, "round_wall_us", w_round);
         append_samples(&out, "copy_out_us", w_copy, /*last=*/true);
         out += "}\n";
-        std::fputs(out.c_str(), stdout);
+        records.push_back(out);
         if (argc >= 8) {
             char path[4096];
             if (std::snprintf(path, sizeof(path), "%s/y_group%zu.bin", argv[7], g) >=
@@ -485,10 +511,18 @@ int main(int argc, char **argv) {
     }
 
     // Post-timing swap check: same buffers and x rewritten to input B; the
-    // result must verify against B's FP64 reference or nothing is valid.
+    // result must verify against B's FP64 reference. The buffered records
+    // are published ONLY after this passes: a failed post-check leaves zero
+    // valid samples on stdout and a non-zero exit.
     if (verified_round(xb.data(), "post-timing swapped input B") != 0) {
-        std::fprintf(stderr, "error: post-timing verification with swapped input B failed\n");
+        std::fprintf(stderr,
+                     "error: post-timing verification with swapped input B failed; "
+                     "%zu buffered group records discarded, zero valid samples published\n",
+                     records.size());
         return 1;
+    }
+    for (const std::string &r : records) {
+        std::fputs(r.c_str(), stdout);
     }
 
     aclDestroyTensor(x_tensor);
