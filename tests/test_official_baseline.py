@@ -290,13 +290,20 @@ class InputsDistinguishable(unittest.TestCase):
         # The planned device inputs (docs/OFFICIAL_BASELINES.md retest
         # chapter): A = class 0 general, B = class 5 general, rows 8, all
         # four widths, documented seed rule — must pass the disjoint-interval
-        # rule for every planned shape.
+        # rule for every planned shape. Per PR #47 review (8217265731) the
+        # check uses the ON-DISK FP32 reread values: generation produces
+        # doubles, but the binary parses float32 from the input files, so
+        # every value is round-tripped through float32 before checking.
         import random
+        import struct
+
+        def f32(v):
+            return struct.unpack("<f", struct.pack("<f", v))[0]
 
         for cols in (64, 128, 256, 512):
             def gen(cls):
                 rng = random.Random(2042 * 1000003 + cols * 101 + cls)
-                return [[rng.uniform(-2.0, 2.0) for _ in range(cols)]
+                return [[f32(rng.uniform(-2.0, 2.0)) for _ in range(cols)]
                         for _ in range(8)]
             self.assertTrue(ob.inputs_distinguishable(gen(0), gen(5)), cols)
 
