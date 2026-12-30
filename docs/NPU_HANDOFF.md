@@ -2,7 +2,7 @@
 
 ## M2 实验交接
 
-[PR #30 验收清单](https://github.com/18liumin/KernelMind/pull/30#issuecomment-8208659915) 仅适用于 `4939c4b2` 的 RMSNorm 实验。设备 Agent 先确认源码与动态库对应，再逐段检查四种宽度和尾行。严格精度校验全过后方可交错计时。主线 Agent 复核原始配对数据，默认搜索保持不变。
+[真机验收通过](https://github.com/18liumin/KernelMind/pull/30#issuecomment-8209192100)，已合入 `d52ebb6`。910B4 / CANN 8.5.0 单种子 2042，主机同步计时。向量版对 Kahan 为 1.20–2.13×，对 plain 为 1.32–1.97×，四宽度共 40 对全胜。默认搜索不变。 复核时将回执中每个配对数组按顺序转为 `order, baseline_us, winner_us, ratio` 四字段对象，再运行 `tools/verify_confirmation.py`。下一步见 [Docker 验收 #2](https://github.com/18liumin/KernelMind/issues/2)。
 
 ## 验收目标
 
