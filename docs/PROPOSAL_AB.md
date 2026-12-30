@@ -33,6 +33,32 @@ python3 tools/compare_proposals.py --knowledge cards.json runs/demo/000001 runs/
 
 ## 测试
 
-`tests/test_compare_proposals.py`：全部自写提案 fixture（不经 propose、不 mock 模型也不调用模型），覆盖：可配对（源码变化/相同源码）、条件不满足（任务、方法、模型缺失/不同、feedback、契约、基线、父摘要、知识缺失/误放、卡片空、卡片不匹配）、异常输入（源码篡改、symlink、重复 JSON 键、缺失字段、坏知识摘要、重复卡片 ID、目录不存在）、CLI 子进程与用例错误，以及输出脱敏断言（无路径、无源码、无卡片正文）。
+`tests/test_compare_proposals.py`：全部自写提案 fixture（不经 propose、不 mock 模型也不调用模型），覆盖：可配对（源码变化/相同源码）、条件不满足（任务、方法、模型缺失/不同、feedback、契约、基线、父摘要、知识缺失/误放、卡片空、卡片不匹配、卡片环境错配）、异常输入（源码篡改、CRLF 改写、非法 UTF-8、坏 JSON、深嵌套、超长整数、symlink、重复 JSON 键、缺失字段、坏知识摘要、重复卡片 ID、目录不存在）、`--knowledge` 复核（摘要一致/篡改、无命中、来源/正文/顺序/额外字段/缺字段篡改、symlink 卡库、mock ask 端到端与干跑）、CLI 子进程与用例错误，以及输出脱敏断言（无路径、无源码、无卡片正文）。测试代码兼容 Python 3.8（不使用 `dict | dict`）。
 
 运行：`PYTHONPATH=src python3 -m unittest discover -s tests -p test_compare_proposals.py`。
+
+## M5 · RMSNorm 同预算对照的离线步骤（Issue #39）
+
+两侧**仅知识开关不同**，其余输入全部固定：任务 `rmsnorm`、公开卡库 `examples/knowledge.json`、同一模型（`KM_MODEL` 显式导出）、注册表基线、无反馈、每侧一次提案（单次预算）、互相独立的输出目录。
+
+```sh
+# 1) 禁用知识侧（独立目录）
+KM_MODEL=<model> PYTHONPATH=src python3 -c "from kernelmind.cli import main; main()" \
+  propose rmsnorm runs/ab-disabled --codex
+# 2) 启用知识侧（独立目录，四选项齐开）
+KM_MODEL=<model> PYTHONPATH=src python3 -c "from kernelmind.cli import main; main()" \
+  propose rmsnorm runs/ab-enabled --codex \
+  --knowledge examples/knowledge.json --stage codegen \
+  --soc Ascend910B4 --cann 8.5.0
+# 3) 离线配对审计并复核卡库
+PYTHONPATH=src python3 tools/compare_proposals.py \
+  --knowledge examples/knowledge.json runs/ab-disabled/000001 runs/ab-enabled/000001
+```
+
+**分界约定**：
+- **失败留存**：任一步失败不删除已产生的提案目录与错误输出，保留原始 `proposal.json` / `kernel.cpp` 供事后审计；`propose` 的去重基于存储结果，重复运行不覆盖。
+- **严格核验（离线，本仓库范围）**：`compare_proposals.py` 的重算与配对检查、`--knowledge` 卡库复核、提示词差异仅为命中知识段的断言（见 `DryRunKnowledgeExample` 干跑测试）。不联网、不编译、不执行。
+- **人工源码审查**：提案保持 `status="unreviewed"`；两份 `kernel.cpp` 须由人工逐行审查后才可进入下一步，审计结果（含 `source_changed`）不构成质量或安全性结论。
+- **真机验收**：仅在人工审查通过后，按仓库 NPU 验收流程编译与运行候选并交错计时；此前的所有离线步骤不接触设备。
+
+干跑测试 `DryRunKnowledgeExample` 使用仓库自有 `examples/knowledge.json` 与 mock 模型：两侧提示词除命中知识段外逐字节相同、模型各调用一次、`compare_proposals --knowledge` 对产出提案判定 `comparable=true` 且知识摘要 `verified`。
