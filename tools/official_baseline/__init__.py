@@ -379,3 +379,182 @@ def inputs_distinguishable(x_a, x_b):
                                     (TASK_ATOL + TASK_RTOL * abs(b))
                        for a, b in zip(rstd_a, rstd_b))
     return y_differs and rstd_differs
+
+TIMING_PHASES = ("prep_us", "workspace_alloc_us", "event_record_us",
+                 "invoke_wall_us", "invoke_event_us", "sync_us",
+                 "round_wall_us", "copy_out_us")
+TIMING_WARMUP_PHASES = ("warmup_prep_us", "warmup_event_record_us",
+                        "warmup_invoke_event_us")
+
+
+def _plain_int(value):
+    """True for a genuine int (bool excluded)."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _finite_samples(samples):
+    for s in samples:
+        if not isinstance(s, (int, float)) or isinstance(s, bool):
+            return False
+        if s != s or s in (float("inf"), float("-inf")) or s < 0:
+            return False
+    return True
+
+
+def validate_timing_group(record):
+    """Validate one rmsnorm_timing group record (a dict, one JSON line).
+
+    Issue #50 collection contract, tightened per PR #51 review: metadata
+    (group number, input tag, shape, counts, device, SoC, ACL version) must
+    be present and well-typed (counts are non-bool ints), the declared
+    units must be ``"us"``, every ``TIMING_PHASES`` array must hold exactly
+    ``iters`` finite non-negative samples, every ``TIMING_WARMUP_PHASES``
+    array must hold exactly ``warmup_iters`` finite non-negative samples,
+    and the device event time must contain at least one positive sample
+    (an all-zero ``invoke_event_us`` is implausible for a real kernel).
+    Returns the record; raises ValueError for anything else.
+    """
+    if not isinstance(record, dict):
+        raise ValueError("timing record must be a dict")
+    required_meta = ("group", "input", "rows", "cols", "warmup_iters", "iters",
+                     "units", "device", "soc", "acl_version")
+    for key in required_meta:
+        if key not in record:
+            raise ValueError("timing record missing key: %s" % key)
+    if not _plain_int(record["group"]) or record["group"] < 0:
+        raise ValueError("group must be a non-negative int")
+    if not isinstance(record["input"], str) or not record["input"]:
+        raise ValueError("input must be a non-empty string")
+    if not _plain_int(record["rows"]) or record["rows"] <= 0:
+        raise ValueError("rows must be a positive int")
+    if not _plain_int(record["cols"]) or record["cols"] <= 0:
+        raise ValueError("cols must be a positive int")
+    if not _plain_int(record["iters"]) or record["iters"] <= 0:
+        raise ValueError("iters must be a positive int")
+    if not _plain_int(record["warmup_iters"]) or record["warmup_iters"] < 0:
+        raise ValueError("warmup_iters must be a non-negative int")
+    if not _plain_int(record["device"]) or record["device"] < 0:
+        raise ValueError("device must be a non-negative int")
+    if not isinstance(record["soc"], str) or not record["soc"]:
+        raise ValueError("soc must be a non-empty string")
+    if not isinstance(record["acl_version"], str) or not record["acl_version"]:
+        raise ValueError("acl_version must be a non-empty string")
+    if record["units"] != "us":
+        raise ValueError("timing units must be 'us'")
+    for key in TIMING_PHASES + TIMING_WARMUP_PHASES:
+        if key not in record:
+            raise ValueError("timing record missing key: %s" % key)
+    for phase in TIMING_PHASES:
+        samples = record[phase]
+        if not isinstance(samples, (list, tuple)):
+            raise ValueError("phase %s must be a list" % phase)
+        if len(samples) != record["iters"]:
+            raise ValueError("phase %s has %d samples, expected %d"
+                             % (phase, len(samples), record["iters"]))
+        if not _finite_samples(samples):
+            raise ValueError("phase %s contains an invalid sample "
+                             "(non-numeric, non-finite or negative)" % phase)
+    for phase in TIMING_WARMUP_PHASES:
+        samples = record[phase]
+        if not isinstance(samples, (list, tuple)):
+            raise ValueError("phase %s must be a list" % phase)
+        if len(samples) != record["warmup_iters"]:
+            raise ValueError("phase %s has %d samples, expected %d"
+                             % (phase, len(samples), record["warmup_iters"]))
+        if not _finite_samples(samples):
+            raise ValueError("phase %s contains an invalid sample "
+                             "(non-numeric, non-finite or negative)" % phase)
+    if not any(s > 0 for s in record["invoke_event_us"]):
+        raise ValueError("invoke_event_us is all zero: implausible device "
+                         "event time for a real kernel")
+    return record
+
+
+def timing_phase_stats(record):
+    """Per-phase descriptive stats (min, median, mean, max) over the timed
+    samples of a validated group record. Absolute times only, in the
+    record's declared units; never a ratio. Raises ValueError on an
+    invalid record."""
+    validate_timing_group(record)
+    stats = {}
+    for phase in TIMING_PHASES:
+        samples = sorted(float(s) for s in record[phase])
+        count = len(samples)
+        median = (samples[count // 2] if count % 2
+                  else 0.5 * (samples[count // 2 - 1] + samples[count // 2]))
+        stats[phase] = {
+            "count": count,
+            "min": samples[0],
+            "median": median,
+            "mean": sum(samples) / count,
+            "max": samples[-1],
+        }
+    return stats
+
+
+def publish_timing_records(records, post_verification_ok):
+    """Publish gate mirroring the binary's buffered-output contract.
+
+    Returns the list of validated group records when
+    ``post_verification_ok`` is true, and an EMPTY list otherwise: the
+    collected record set must never be usable when the post-timing
+    swapped-input verification failed (zero valid output on failure).
+    Every record is validated regardless; raises ValueError on any invalid
+    record.
+    """
+    validated = [validate_timing_group(r) for r in records]
+    return validated if post_verification_ok is True else []
+
+
+def audit_timing_batch(records, min_groups=5, iters=30):
+    """Whole-batch audit across all widths (PR #51 review point 4).
+
+    Requires a non-empty list of group records; every record must carry
+    exactly ``iters`` timed iterations; within each (rows, cols) width
+    there must be at least ``min_groups`` groups with group numbers exactly
+    0..N-1 (no duplicates, no gaps); device id, SoC name and ACL version
+    must be identical across the whole batch. Returns the validated
+    records grouped per width. Raises ValueError on any violation.
+    """
+    if not records:
+        raise ValueError("batch must contain at least one record")
+    validated = [validate_timing_group(r) for r in records]
+    devices = {r["device"] for r in validated}
+    socs = {r["soc"] for r in validated}
+    versions = {r["acl_version"] for r in validated}
+    if len(devices) != 1 or len(socs) != 1 or len(versions) != 1:
+        raise ValueError("device, soc and acl_version must be identical "
+                         "across the batch")
+    widths = {}
+    for r in validated:
+        if r["iters"] != iters:
+            raise ValueError("every group must carry exactly %d iterations, "
+                             "got %d" % (iters, r["iters"]))
+        widths.setdefault((r["rows"], r["cols"]), []).append(r)
+    result = []
+    for (rows, cols), group_records in sorted(widths.items()):
+        numbers = sorted(r["group"] for r in group_records)
+        if len(numbers) != len(set(numbers)):
+            raise ValueError("duplicate group numbers for width %dx%d"
+                             % (rows, cols))
+        if numbers != list(range(len(numbers))):
+            raise ValueError("group numbers for width %dx%d must be exactly "
+                             "0..N-1 without gaps, got %s"
+                             % (rows, cols, numbers))
+        if len(numbers) < min_groups:
+            raise ValueError("width %dx%d has %d groups, at least %d required"
+                             % (rows, cols, len(numbers), min_groups))
+        result.extend(group_records)
+    return result
+
+
+def audit_timing_matrix(records):
+    """Audit the complete M6 run. Use audit_timing_batch for a smoke run."""
+    checked = audit_timing_batch(records, min_groups=5, iters=30)
+    expected = {(8, width) for width in (64, 128, 256, 512)}
+    if {(r["rows"], r["cols"]) for r in checked} != expected:
+        raise ValueError("expected exactly 8 rows and widths 64, 128, 256, 512")
+    for record in checked:
+        if record["input"] != "A" or record["warmup_iters"] != 3:
+            raise ValueError("every group requires input A and 3 warmup iterations")
+    return checked

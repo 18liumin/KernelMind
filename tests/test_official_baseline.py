@@ -314,6 +314,246 @@ class InputsDistinguishable(unittest.TestCase):
             ob.inputs_distinguishable([], [])
 
 
+class TimingSamples(unittest.TestCase):
+    # NOT gated on a local CANN installation (PR #51 review point 3): the
+    # offline sample validation must always run.
+
+    @staticmethod
+    def make_record(**overrides):
+        record = {
+            "group": 0, "input": "A", "rows": 8, "cols": 512,
+            "warmup_iters": 3, "iters": 5, "units": "us", "device": 0,
+            "soc": "Ascend910B4", "acl_version": "8.5.0",
+            "workspace_reallocs": 1,
+            "warmup_prep_us": [101.0, 102.0, 100.5],
+            "warmup_event_record_us": [2.0, 2.1, 1.9],
+            "warmup_invoke_event_us": [25.0, 27.0, 24.0],
+            "prep_us": [100.0] * 5,
+            "workspace_alloc_us": [0.0, 12.5, 0.0, 0.0, 0.0],
+            "event_record_us": [2.0] * 5,
+            "invoke_wall_us": [30.0] * 5,
+            "invoke_event_us": [25.0, 24.0, 26.0, 25.5, 24.5],
+            "sync_us": [45.0] * 5,
+            "round_wall_us": [80.0] * 5,
+            "copy_out_us": [10.0] * 5,
+        }
+        record.update(overrides)
+        return record
+
+    def test_valid_record_accepted(self):
+        rec = self.make_record()
+        self.assertIs(ob.validate_timing_group(rec), rec)
+
+    def test_stats_absolute_only(self):
+        stats = ob.timing_phase_stats(self.make_record())
+        self.assertEqual(stats["invoke_event_us"]["count"], 5)
+        self.assertEqual(stats["invoke_event_us"]["median"], 25.0)
+        self.assertEqual(stats["invoke_event_us"]["min"], 24.0)
+        self.assertEqual(stats["invoke_event_us"]["max"], 26.0)
+        for phase in ob.TIMING_PHASES:
+            self.assertNotIn("ratio", stats[phase])
+            self.assertNotIn("speedup", stats[phase])
+
+    def test_missing_sample_rejected(self):
+        record = self.make_record()
+        record["invoke_event_us"] = record["invoke_event_us"][:4]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    def test_nan_sample_rejected(self):
+        record = self.make_record()
+        record["sync_us"] = [45.0, float("nan"), 45.0, 45.0, 45.0]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    def test_infinity_sample_rejected(self):
+        record = self.make_record()
+        record["prep_us"] = [100.0, float("inf"), 100.0, 100.0, 100.0]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    def test_negative_sample_rejected(self):
+        record = self.make_record()
+        record["copy_out_us"] = [10.0, -1.0, 10.0, 10.0, 10.0]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    def test_missing_phase_rejected(self):
+        record = self.make_record()
+        del record["sync_us"]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    def test_wrong_units_rejected(self):
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(self.make_record(units="ms"))
+
+    def test_non_dict_rejected(self):
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group([1, 2, 3])
+
+    def test_non_numeric_sample_rejected(self):
+        record = self.make_record()
+        record["invoke_wall_us"] = [30.0, "30", 30.0, 30.0, 30.0]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    # PR #51 review point 4: metadata must be validated.
+
+    def test_negative_group_rejected(self):
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(self.make_record(group=-1))
+
+    def test_none_input_rejected(self):
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(self.make_record(input=None))
+
+    def test_bool_iters_rejected(self):
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(self.make_record(iters=True))
+
+    def test_none_device_rejected(self):
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(self.make_record(device=None))
+
+    def test_empty_soc_rejected(self):
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(self.make_record(soc=""))
+
+    def test_empty_version_rejected(self):
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(self.make_record(acl_version=""))
+
+    def test_missing_shape_rejected(self):
+        record = self.make_record()
+        del record["rows"]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    def test_all_zero_event_time_rejected(self):
+        record = self.make_record()
+        record["invoke_event_us"] = [0.0] * 5
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    def test_missing_warmup_samples_rejected(self):
+        record = self.make_record()
+        del record["warmup_invoke_event_us"]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    def test_wrong_warmup_count_rejected(self):
+        record = self.make_record()
+        record["warmup_prep_us"] = [1.0, 2.0]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    def test_negative_warmup_sample_rejected(self):
+        record = self.make_record()
+        record["warmup_event_record_us"] = [1.0, -2.0, 1.5]
+        with self.assertRaises(ValueError):
+            ob.validate_timing_group(record)
+
+    # PR #51 review point 2: zero valid output when the post-timing swap
+    # verification fails.
+
+    def test_publish_gate_zero_output_on_post_failure(self):
+        records = [self.make_record(group=g) for g in range(5)]
+        self.assertEqual(
+            ob.publish_timing_records(records, post_verification_ok=False), [])
+        published = ob.publish_timing_records(records, post_verification_ok=True)
+        self.assertEqual([r["group"] for r in published], [0, 1, 2, 3, 4])
+
+    def test_publish_gate_rejects_invalid_record(self):
+        records = [self.make_record(), self.make_record(iters=99)]
+        with self.assertRaises(ValueError):
+            ob.publish_timing_records(records, post_verification_ok=True)
+
+    # PR #51 review point 4: whole-batch audit.
+
+    def make_batch(self, count=5, cols=512):
+        return [self.make_record(group=g, cols=cols) for g in range(count)]
+
+    def test_publish_requires_boolean_true(self):
+        for flag in ("false", "true", 1, None):
+            with self.subTest(flag=flag):
+                self.assertEqual(ob.publish_timing_records([self.make_record()], flag), [])
+
+    def make_matrix(self, widths=(64, 128, 256, 512), count=5):
+        records = [r for width in widths for r in self.make_batch(count, width)]
+        for r in records:
+            r["iters"] = 30
+            for phase in ob.TIMING_PHASES:
+                r[phase].extend([r[phase][-1]] * 25)
+        return records
+
+    def test_complete_matrix(self):
+        for count in (5, 6):
+            self.assertEqual(len(ob.audit_timing_matrix(self.make_matrix(count=count))), 4 * count)
+
+    def test_missing_or_extra_width(self):
+        for widths in ((64, 128, 512), (64, 128, 256, 512, 1024)):
+            with self.subTest(widths=widths), self.assertRaises(ValueError):
+                ob.audit_timing_matrix(self.make_matrix(widths))
+
+    def test_wrong_rows(self):
+        batch = self.make_matrix()
+        for r in batch:
+            r["rows"] = 16
+        with self.assertRaises(ValueError):
+            ob.audit_timing_matrix(batch)
+
+    def test_wrong_input_or_warmup(self):
+        for key, value in (("input", "B"), ("warmup_iters", 2)):
+            batch = self.make_matrix()
+            batch[-1][key] = value
+            if key == "warmup_iters":
+                for phase in ob.TIMING_WARMUP_PHASES:
+                    batch[-1][phase].pop()
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                ob.audit_timing_matrix(batch)
+
+    def test_audit_accepts_valid_batch(self):
+        self.assertEqual(len(ob.audit_timing_batch(self.make_batch(), iters=5)), 5)
+
+    def test_audit_accepts_multi_width(self):
+        batch = self.make_batch(cols=256) + self.make_batch(cols=512)
+        self.assertEqual(len(ob.audit_timing_batch(batch, iters=5)), 10)
+
+    def test_audit_rejects_too_few_groups(self):
+        with self.assertRaises(ValueError):
+            ob.audit_timing_batch(self.make_batch(count=4), iters=5)
+
+    def test_audit_rejects_group_gap(self):
+        batch = self.make_batch()
+        batch[3]["group"] = 5
+        with self.assertRaises(ValueError):
+            ob.audit_timing_batch(batch, iters=5)
+
+    def test_audit_rejects_duplicate_group(self):
+        batch = self.make_batch()
+        batch[4]["group"] = 3
+        with self.assertRaises(ValueError):
+            ob.audit_timing_batch(batch, iters=5)
+
+    def test_audit_rejects_wrong_iters(self):
+        batch = self.make_batch()  # every record carries iters=5
+        with self.assertRaises(ValueError):
+            ob.audit_timing_batch(batch)  # default iters=30 -> mismatch
+
+    def test_audit_rejects_inconsistent_device(self):
+        batch = self.make_batch()
+        batch[1] = self.make_record(group=1, device=1)
+        with self.assertRaises(ValueError):
+            ob.audit_timing_batch(batch, iters=5)
+
+    def test_audit_rejects_inconsistent_version(self):
+        batch = self.make_batch()
+        batch[1] = self.make_record(group=1, acl_version="8.5.1")
+        with self.assertRaises(ValueError):
+            ob.audit_timing_batch(batch, iters=5)
+
+
 @unittest.skipIf(ob.find_cann() is None, "no local CANN installation")
 class CannReadOnlyChecks(unittest.TestCase):
     @classmethod
@@ -423,6 +663,24 @@ class OfficialPrototypeBuildAndLink(unittest.TestCase):
         self.assertTrue((self.build_dir / "rmsnorm_retest").is_file())
         ldd = subprocess.run(
             ["ldd", str(self.build_dir / "rmsnorm_retest")],
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual(ldd.returncode, 0, ldd.stderr)
+        for lib in ("libascendcl.so", "libnnopbase.so", "libopapi.so"):
+            self.assertIn(lib, ldd.stdout)
+            self.assertNotIn(lib + " => not found", ldd.stdout)
+        self.assertIn(str(self.cann), ldd.stdout)
+
+    def test_timing_binary_builds_and_links(self):
+        # Issue #50: the absolute-timing binary must build and link against
+        # the same three CANN libraries. Compile and attribution only; the
+        # binary is never executed by the tests (device run awaits review).
+        build = subprocess.run(
+            ["cmake", "--build", str(self.build_dir), "--target", "rmsnorm_timing"],
+            capture_output=True, text=True, timeout=1800)
+        self.assertEqual(build.returncode, 0, build.stderr[-2000:])
+        self.assertTrue((self.build_dir / "rmsnorm_timing").is_file())
+        ldd = subprocess.run(
+            ["ldd", str(self.build_dir / "rmsnorm_timing")],
             capture_output=True, text=True, timeout=120)
         self.assertEqual(ldd.returncode, 0, ldd.stderr)
         for lib in ("libascendcl.so", "libnnopbase.so", "libopapi.so"):

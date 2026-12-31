@@ -29,3 +29,12 @@ target_include_directories(rmsnorm_retest PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}" "${CANN_ROOT}/include")
 target_link_directories(rmsnorm_retest PRIVATE "${CANN_ROOT}/lib64")
 target_link_libraries(rmsnorm_retest PRIVATE ascendcl nnopbase opapi)
+
+# Absolute-timing collection binary (Issue #50). Independent of the
+# single-shot and retest paths; compile/link only, the binary is never
+# executed by the tests (device execution awaits review).
+add_executable(rmsnorm_timing rmsnorm_timing.cpp)
+target_include_directories(rmsnorm_timing PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}" "${CANN_ROOT}/include")
+target_link_directories(rmsnorm_timing PRIVATE "${CANN_ROOT}/lib64")
+target_link_libraries(rmsnorm_timing PRIVATE ascendcl nnopbase opapi)
