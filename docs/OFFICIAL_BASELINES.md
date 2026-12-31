@@ -104,29 +104,35 @@ build/official_baseline/rmsnorm_retest input_A.bin input_B.bin 8 512 "$OUT"
 5. **采样规模**：`GROUPS`（默认 5）组 × `ITERS`（默认 30）次逐宽度采集；每行 JSON 保留原始样本数组、单位（`"us"`）、组号、行宽、设备号、SoC 名与 ACL 版本摘要。
 6. **仅绝对耗时**：禁止与任何单输出实现比较、禁止加速比；`tools/official_baseline/__init__.py` 提供离线复核——`validate_timing_group`（元数据类型严格校验：非布尔整型计数、非空字符串、`units == "us"`、每相位样本数恰为 `iters`、预热样本数恰为 `warmup_iters`、全部样本有限非负、`invoke_event_us` 至少一个正样本，缺失/NaN/Inf/负值/计数不符一律 ValueError）、`timing_phase_stats`（只产 min/median/mean/max 绝对统计不产比值）、`publish_timing_records`（镜像二进制发布门：后验失败返回空列表）、`audit_timing_batch`（整批审计：非空、每宽度至少 5 组、组号恰为 0..N-1 不重不缺、每组恰 30 次迭代、device/soc/acl_version 全批一致）。
 
-**可复现命令**（本轮仅编译链接与主机回归；上机待复审授权后按获分配空闲卡执行）：
+**复现四宽度计时**。仅在获分配的空闲卡执行。先按 A/B 复测规则为每个宽度准备 8 行 FP32 输入，分别放在 `$INPUTS/<宽度>/input_A.bin` 和 `input_B.bin`。仅需冒烟时执行 64 宽度并使用 `audit_timing_batch`。正式报告必须通过 `audit_timing_matrix`，每组使用 A、预热 3 次、计时 30 次，每宽度至少 5 组。任一进程失败则整批作废。
 
 ```sh
+set -eu
+export KM_DEVICE="${KM_DEVICE:?assigned idle card required}"
+: "${INPUTS:?input directory required}"
 cmake -S tools/official_baseline -B build/official_baseline -DCMAKE_BUILD_TYPE=Release
 cmake --build build/official_baseline --target rmsnorm_timing
-# 生成 A/B（rows=8，cols ∈ {64,128,256,512}，类别 0/5 文档种子规则）后：
-KM_DEVICE="${KM_DEVICE:?must be the explicitly assigned idle card}" \
-OUT="$(mktemp -d)" # OUT 需预创建
-build/official_baseline/rmsnorm_timing input_A.bin input_B.bin 8 512 5 30 "$OUT/t" 2>&1 | tee "$OUT/timing.jsonl"
-# 每组一行 JSON：原始样本数组 + 单位 + 次数 + SoC/ACL 版本摘要；仅换入 B 后验通过才会输出
-# 离线复核（离线异常样例见 tests/test_official_baseline.py::TimingSamples）：
-python3 - <<'PY'
+OUT="$(mktemp -d)"
+echo "$OUT"
+for w in 64 128 256 512; do
+    mkdir "$OUT/$w"
+    build/official_baseline/rmsnorm_timing "$INPUTS/$w/input_A.bin" "$INPUTS/$w/input_B.bin" 8 "$w" 5 30 "$OUT/$w" >"$OUT/$w.jsonl" 2>"$OUT/$w.log"
+done
+python3 - "$OUT" <<'PY'
 import json, sys
+from pathlib import Path
 sys.path.insert(0, "tools")
 import official_baseline as ob
-records = [ob.validate_timing_group(json.loads(line)) for line in open("OUT/timing.jsonl")]
-for rec in records:
-    print(rec["group"], ob.timing_phase_stats(rec)["invoke_event_us"])
-# 发布门（后验失败应得空列表，与二进制零输出一致）：
-published = ob.publish_timing_records(records, post_verification_ok=True)
-# 整批审计（每宽度至少 5 组、组号不重不缺、每组恰 30 次、设备/版本一致）：
-audited = ob.audit_timing_batch(published)
-print(len(audited))
+records = []
+for width in (64, 128, 256, 512):
+    with (Path(sys.argv[1]) / f"{width}.jsonl").open() as stream:
+        groups = ob.audit_timing_batch([json.loads(line) for line in stream])
+    if any(r["cols"] != width for r in groups):
+        raise ValueError("file width mismatch")
+    records.extend(groups)
+for rec in ob.audit_timing_matrix(records):
+    stats = ob.timing_phase_stats(rec)
+    print(rec["cols"], rec["group"], stats["round_wall_us"], stats["invoke_event_us"])
 PY
 ```
 

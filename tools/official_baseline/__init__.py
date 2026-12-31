@@ -503,7 +503,7 @@ def publish_timing_records(records, post_verification_ok):
     record.
     """
     validated = [validate_timing_group(r) for r in records]
-    return validated if post_verification_ok else []
+    return validated if post_verification_ok is True else []
 
 
 def audit_timing_batch(records, min_groups=5, iters=30):
@@ -546,3 +546,15 @@ def audit_timing_batch(records, min_groups=5, iters=30):
                              % (rows, cols, len(numbers), min_groups))
         result.extend(group_records)
     return result
+
+
+def audit_timing_matrix(records):
+    """Audit the complete M6 run. Use audit_timing_batch for a smoke run."""
+    checked = audit_timing_batch(records, min_groups=5, iters=30)
+    expected = {(8, width) for width in (64, 128, 256, 512)}
+    if {(r["rows"], r["cols"]) for r in checked} != expected:
+        raise ValueError("expected exactly 8 rows and widths 64, 128, 256, 512")
+    for record in checked:
+        if record["input"] != "A" or record["warmup_iters"] != 3:
+            raise ValueError("every group requires input A and 3 warmup iterations")
+    return checked

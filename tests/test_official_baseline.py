@@ -314,7 +314,6 @@ class InputsDistinguishable(unittest.TestCase):
             ob.inputs_distinguishable([], [])
 
 
-@unittest.skipIf(ob.find_cann() is None, "no local CANN installation")
 class TimingSamples(unittest.TestCase):
     # NOT gated on a local CANN installation (PR #51 review point 3): the
     # offline sample validation must always run.
@@ -474,6 +473,45 @@ class TimingSamples(unittest.TestCase):
 
     def make_batch(self, count=5, cols=512):
         return [self.make_record(group=g, cols=cols) for g in range(count)]
+
+    def test_publish_requires_boolean_true(self):
+        for flag in ("false", "true", 1, None):
+            with self.subTest(flag=flag):
+                self.assertEqual(ob.publish_timing_records([self.make_record()], flag), [])
+
+    def make_matrix(self, widths=(64, 128, 256, 512), count=5):
+        records = [r for width in widths for r in self.make_batch(count, width)]
+        for r in records:
+            r["iters"] = 30
+            for phase in ob.TIMING_PHASES:
+                r[phase].extend([r[phase][-1]] * 25)
+        return records
+
+    def test_complete_matrix(self):
+        for count in (5, 6):
+            self.assertEqual(len(ob.audit_timing_matrix(self.make_matrix(count=count))), 4 * count)
+
+    def test_missing_or_extra_width(self):
+        for widths in ((64, 128, 512), (64, 128, 256, 512, 1024)):
+            with self.subTest(widths=widths), self.assertRaises(ValueError):
+                ob.audit_timing_matrix(self.make_matrix(widths))
+
+    def test_wrong_rows(self):
+        batch = self.make_matrix()
+        for r in batch:
+            r["rows"] = 16
+        with self.assertRaises(ValueError):
+            ob.audit_timing_matrix(batch)
+
+    def test_wrong_input_or_warmup(self):
+        for key, value in (("input", "B"), ("warmup_iters", 2)):
+            batch = self.make_matrix()
+            batch[-1][key] = value
+            if key == "warmup_iters":
+                for phase in ob.TIMING_WARMUP_PHASES:
+                    batch[-1][phase].pop()
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                ob.audit_timing_matrix(batch)
 
     def test_audit_accepts_valid_batch(self):
         self.assertEqual(len(ob.audit_timing_batch(self.make_batch(), iters=5)), 5)
